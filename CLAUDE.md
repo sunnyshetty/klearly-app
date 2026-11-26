@@ -12,6 +12,9 @@ kotlinx.serialization, Room, Koin, Navigation Compose. These are decided but
 not added as dependencies yet.
 
 - Build: `./gradlew :app:assembleDebug`
+- Verify: `scripts/verify.sh` runs every rule check, the build and unit tests
+  (`--rules` for the rule checks only). Run it before finishing any change; a
+  change is not done until it passes.
 - Versions are in `gradle/libs.versions.toml`. They are pinned to what compiles
   against Android SDK 36 with AGP 9.0.1.
 
@@ -26,4 +29,8 @@ automatically. They apply to every change.
   never swallow `CancellationException`
 - `localized-strings.md`: all user-visible text goes in `strings.xml`
 
-To add a rule, create a new file there and list it above.
+To add a rule, create a new file there, list it above, and add its checks to
+`scripts/verify.sh`.
+
+A line that is a deliberate exception to a check ends with
+`// verify:allow <reason>`. The reason is required, and it shows up in review.
