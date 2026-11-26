@@ -216,6 +216,10 @@ currently `MainActivity` plus a placeholder `presentation/App.kt`.
   WhileSubscribed(5_000), …)`). In `init` it calls `refreshIfStale()` once,
   so rotation (same ViewModel) makes no new request. `onRefresh()` /
   `onRetry()` call `refresh()` and are ignored while `isRefreshing` is true.
+  `isRefreshing` is true during any refresh, including the startup
+  `refreshIfStale()` from `init`, even when that check makes no request.
+  This keeps a second request from starting while one runs, and lets the
+  screen show a loader on first launch.
   `onErrorShown()` clears the message. Results are handled with an
   exhaustive `when`. No `try/catch`.
 - `presentation/productlist/ProductListScreen.kt`:
@@ -230,9 +234,14 @@ currently `MainActivity` plus a placeholder `presentation/App.kt`.
     locale with 2 decimals and no currency symbol ("389.99" / "389,99"),
     or `product_list_price_missing` ("No price") when there is none.
     Errors show in a `SnackbarHost`.
-  - Other states: a centered progress indicator while loading with nothing
-    stored, and a full-screen message with a Retry button when nothing is
-    stored and the last refresh failed.
+  - Other states: a centered progress indicator when `products` is empty
+    and `isLoading || isRefreshing`, and a full-screen message
+    (`errorMessage`) with a Retry button when `products` is empty,
+    `isLoading` and `isRefreshing` are false, and `errorMessage` is not
+    null.
+  - `onErrorShown()` is called only after the snackbar has been shown (when
+    products are stored), never for the full-screen error, or the Retry
+    screen would be cleared.
   - `@Preview`s for content, loading, empty-with-error and refreshing, using
     sample `Product` values.
 - `presentation/App.kt`: shows `ProductListRoute()` instead of the
@@ -302,7 +311,7 @@ Added to `app/src/main/res/values/strings.xml`, grouped by screen:
 
 <!-- Errors -->
 <string name="error_network">Can\'t reach the server. Check your connection and try again.</string>
-<string name="error_rate_limited">The daily request limit has been reached. Showing the saved catalog. Try again later.</string>
+<string name="error_rate_limited">The daily request limit has been reached. Try again later.</string>
 <string name="error_unknown">Something went wrong. Try again later.</string>
 <string name="error_not_found">This product doesn\'t exist anymore.</string>
 <string name="error_item_read_only">This product can\'t be changed.</string>
@@ -448,7 +457,8 @@ Each step builds, passes `scripts/verify.sh` and is one commit.
    test-source `FakeProductRepository`. Covers AC-1 and AC-3 to AC-9.
 10. **Add product list screen** (`feat`):
     `presentation/productlist/ProductListScreen.kt` (stateless
-    `ProductListScreen`, `ProductListRoute`, previews) and the product list
+    `ProductListScreen`, `ProductListRoute`, previews; loading, full-screen
+    error and `onErrorShown()` rules as in Design) and the product list
     strings. `App.kt` is not changed yet. Covers the UI of AC-1, AC-2, AC-5,
     AC-6, AC-7 and AC-11.
 11. **Wire up Koin and show the catalog** (`feat`): `di/NetworkModule.kt`,
