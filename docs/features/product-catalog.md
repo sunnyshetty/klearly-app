@@ -276,7 +276,7 @@ changes what Room holds.
 
 | Red flag | Handling |
 |---|---|
-| New dependency, version catalog and Gradle changes | Three dependency-only steps (1–3). App: `org.jetbrains.kotlinx:kotlinx-serialization-json`, Kotlin serialization plugin (`org.jetbrains.kotlin.plugin.serialization`, `version.ref = "kotlin"`), `com.squareup.retrofit2:retrofit` + `converter-kotlinx-serialization` (Retrofit 3), `com.squareup.okhttp3:okhttp` (existing `okhttp` key, 5.5.1), `androidx.room:room-runtime` + `room-ktx` + `room-compiler` (KSP), the `com.google.devtools.ksp` and `androidx.room` plugins, `io.insert-koin:koin-android` + `koin-androidx-compose`, `androidx.lifecycle:lifecycle-runtime-compose` + `lifecycle-viewmodel-compose`. Test-only: `org.robolectric:robolectric`, `androidx.test:core`, `io.insert-koin:koin-test`. Each step pins the newest version that resolves and builds with compileSdk 36, AGP 9.0.1 and Kotlin 2.4.10, and names the versions in its commit message. Gradle: `testOptions.unitTests.isIncludeAndroidResources = true` (Robolectric) and `room { schemaDirectory("$projectDir/schemas") }`. |
+| New dependency, version catalog and Gradle changes | Three dependency-only steps (1–3). App: `org.jetbrains.kotlinx:kotlinx-serialization-json`, Kotlin serialization plugin (`org.jetbrains.kotlin.plugin.serialization`, `version.ref = "kotlin"`), `com.squareup.retrofit2:retrofit` + `converter-kotlinx-serialization` (Retrofit 3), `com.squareup.okhttp3:okhttp` (the existing `okhttp` key is lowered from 5.5.1 to 5.4.0, the newest OkHttp whose okhttp-android AAR builds with compileSdk 36 (5.5.x needs compileSdk 37); this also moves the mockwebserver3 test dependency to 5.4.0 so the two stay matched), `androidx.room:room-runtime` + `room-ktx` + `room-compiler` (KSP), the `com.google.devtools.ksp` and `androidx.room` plugins, `io.insert-koin:koin-android` + `koin-androidx-compose`, `androidx.lifecycle:lifecycle-runtime-compose` + `lifecycle-viewmodel-compose`. Test-only: `org.robolectric:robolectric`, `androidx.test:core`, `io.insert-koin:koin-test`. Each step pins the newest version that resolves and builds with compileSdk 36, AGP 9.0.1 and Kotlin 2.4.10, and names the versions in its commit message. Gradle: `testOptions.unitTests.isIncludeAndroidResources = true` (Robolectric) and `room { schemaDirectory("$projectDir/schemas") }`. |
 | KSP with Kotlin 2.4.10 / AGP 9 built-in Kotlin (unverified) | Step 2 adds only Room + KSP and must prove it with a throwaway check: `assembleDebug` with the KSP and Room plugins applied, plus a local, uncommitted `@Entity`/`@Dao`/`@Database` compile check that is deleted before the commit. Decided: use the newest KSP release that declares Kotlin 2.4 support. If none builds, the step stops with `ESCALATE`. The preferred fallback is Room with the `com.android.legacy-kapt` plugin, which leaves the toolchain alone, rather than pinning Kotlin to an older version. |
 | Room schema change | New database `KlearlyDatabase` version 1 with tables `products` and `catalog_sync`. No migration needed for version 1. The schema JSON is exported to `app/schemas/1.json` and committed so later versions can add tested migrations. No destructive fallback. |
 | DTO field / API path | New `ProductDto` (`id`, `name`, raw `data`) and path `objects`. Parsing is tested against the recorded `GET /objects` response. |
@@ -389,7 +389,11 @@ can't be triggered on a device without spending requests or waiting 24 h.
 Each step builds, passes `scripts/verify.sh` and is one commit.
 
 1. **Add kotlinx.serialization, Retrofit and OkHttp** (`build`):
-   `gradle/libs.versions.toml`, root `build.gradle.kts` (serialization plugin
+   `gradle/libs.versions.toml` (new entries, and the existing `okhttp`
+   version lowered from 5.5.1 to 5.4.0, the newest OkHttp whose
+   okhttp-android AAR builds with compileSdk 36 (5.5.x needs compileSdk 37);
+   this also moves the mockwebserver3 test dependency to 5.4.0 so the two
+   stay matched), root `build.gradle.kts` (serialization plugin
    `apply false`), `app/build.gradle.kts`. Dependencies only. Confirm they
    resolve and `assembleDebug` passes.
 2. **Add Room with KSP and Robolectric** (`build`): catalog entries for
