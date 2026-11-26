@@ -12,4 +12,11 @@
     <string name="error_unknown">Something went wrong. Try again later.</string>
     <string name="error_not_found">This product doesn\'t exist anymore.</string>
     <string name="error_item_read_only">This product can\'t be changed.</string>
+
+    <!-- Product list -->
+    <string name="product_list_title">Products</string>
+    <string name="product_list_last_updated">Last updated %1$s</string>
+    <string name="product_list_price_missing">No price</string>
+    <string name="product_list_unnamed">Unnamed product</string>
+    <string name="product_list_loading_cd">Loading products</string>
 </resources>
