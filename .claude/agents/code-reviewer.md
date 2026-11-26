@@ -29,10 +29,13 @@ The caller gives you:
 3. Run `scripts/verify.sh --rules`. Report its failures as findings, but don't
    stop there: the script only catches patterns. Also check what it can't:
    - Does the change do the task, all of it, and nothing else?
-   - **Scope matches the tier:**
-     - `tweak` may only touch `presentation/` and `app/src/main/res/`
-     - `chore` must not add a new feature
-     - `full` must match the spec's files and acceptance criteria
+   - **Scope matches the tier** as defined in `.claude/rules/change-tiers.md`:
+     - `tweak`: no behaviour change beyond the screen, or a pure rename.
+       Changes outside `presentation/` and `res/` must be rename-only.
+       Any red flag is a blocker.
+     - `chore`: no new feature for the user
+     - `full`: matches the spec's files and acceptance criteria, and every
+       red flag it hits is handled as the spec says
    - Architecture: dependency direction, DTOs or entities leaking out of
      `data`, a use case that only forwards one call, business logic in
      composables

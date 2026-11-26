@@ -25,12 +25,15 @@ automatically. They apply to every change.
 
 - `architecture.md`: stack, folder structure, offline-first data flow, layer
   boundaries and banned imports
+- `change-tiers.md`: what makes a change a `tweak`, `chore` or `full`, and the
+  red flags that always escalate (no script checks; the pipeline and
+  `code-reviewer` apply it)
 - `error-handling.md`: typed `DataResult`/`ProductError`, one catch point,
   never swallow `CancellationException`
 - `localized-strings.md`: all user-visible text goes in `strings.xml`
 
 To add a rule, create a new file there, list it above, and add its checks to
-`scripts/verify.sh`.
+`scripts/verify.sh` where the rule can be checked by a pattern.
 
 A line that is a deliberate exception to a check ends with
 `// verify:allow <reason>`. The reason is required, and it shows up in review.
@@ -41,8 +44,8 @@ Subagents live in `.claude/agents/`, one file per agent:
 
 - `code-reviewer`: read-only review of a diff against the rules, the tier and
   the task; returns PASS or CHANGES_REQUESTED with findings
-- `apply-tweak`: presentation-only changes (`presentation/`, `res/`); stops
-  and escalates if anything else is needed
+- `apply-tweak`: tweak-tier changes (screen-only changes, pure renames in any
+  layer); stops and escalates on any red flag
 
 ## Workflow
 

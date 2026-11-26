@@ -15,11 +15,14 @@ can't start other subagents, so every agent call goes through you.
 
 ## Tiers
 
+The tiers and red flags are defined in `.claude/rules/change-tiers.md`. Read
+it before starting.
+
 | Tier | For | Status |
 |---|---|---|
-| `tweak` | presentation-only: a string, a label, spacing, a small component | available |
-| `chore` | maintenance, a dependency bump, a bug fix, adding or fixing a test | not built yet |
-| `full` | a feature across layers, such as fetching the product catalog | not built yet |
+| `tweak` | no behaviour change beyond the screen: strings, layout, small composables, pure renames in any layer | available |
+| `chore` | small behaviour changes: bug fixes, ViewModel logic, a mapped model field, tests, maintenance | not built yet |
+| `full` | something new for the user, or a red flag that needs a plan | not built yet |
 
 - No tier, or an unknown one: show the table and the usage line
   `/feature-pipeline <tweak|chore|full> <what to change>`, then stop.
@@ -36,11 +39,9 @@ can't start other subagents, so every agent call goes through you.
 - Note the current commit (`git rev-parse --short HEAD`).
 
 ### 2. Check the tier
-Read just enough code to see where the change lands. If it clearly needs
-anything outside `presentation/` and `app/src/main/res/` (a model field, a
-repository call, a dependency, a new screen with its own data), stop. Say
-why, and suggest `chore` or `full`. The tier the user gave is a claim to
-check, not an instruction to stretch.
+Read just enough code to see what the change touches. Check it against
+`change-tiers.md`. If it changes behaviour beyond the screen, or hits any
+red flag, stop. Say which one, and suggest `chore` or `full`.
 
 ### 3. Implement
 Call the `apply-tweak` agent. Give it the task exactly as the user wrote it,
@@ -54,9 +55,14 @@ plus the files you found in step 2.
 ### 4. Check the work yourself
 Don't rely on the agent's report.
 - Run `scripts/verify.sh`. It must pass.
-- Run `git status --short`. Every changed or new file must be under
-  `app/src/main/java/com/klearly/app/presentation/` or `app/src/main/res/`.
-  If not, treat it as a blocker in step 5.
+- Run `git status --short`. Every changed or new file outside
+  `app/src/main/java/com/klearly/app/presentation/` and `app/src/main/res/`
+  must be part of a pure rename. Check its diff: only the renamed name may
+  change. If anything else changed, or a red-flag file changed (a Room
+  entity, a DTO, `di/`, `domain/error/`, Gradle files, the version catalog),
+  treat it as a blocker in step 5.
+- Existing tests must still pass with their assertions unchanged (covered by
+  `scripts/verify.sh`; check the test diff for changed assertions).
 
 ### 5. Review
 Call the `code-reviewer` agent with:

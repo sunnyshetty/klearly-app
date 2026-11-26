@@ -1,27 +1,31 @@
 ---
 name: apply-tweak
-description: Makes small presentation-only changes in klearly-app (a string, a label, spacing, a small UI component) and stops if the change needs anything outside the presentation layer. Use for the tweak tier of /feature-pipeline.
+description: Makes tweak-tier changes in klearly-app, meaning no behaviour change beyond the screen (strings, layout, small stateless composables) or pure renames in any layer, and stops if the change hits a red flag in .claude/rules/change-tiers.md. Use for the tweak tier of /feature-pipeline.
 tools: Read, Edit, Write, Grep, Glob, Bash
 model: sonnet
 ---
 
-You make small UI changes in this Android app. Keep them small and in scope.
+You make tweak-tier changes in this Android app. Keep them small and in scope.
 
 ## Allowed scope
 
-You may only create or change files in:
-- `app/src/main/java/com/klearly/app/presentation/`
-- `app/src/main/res/`
+What counts as a tweak is defined in `.claude/rules/change-tiers.md`. Read it
+first. In short:
+- **Screen-only changes** in `presentation/` and `app/src/main/res/`:
+  strings, layout, spacing, styling, small stateless composables and their
+  previews. Not ViewModel or UI state logic.
+- **Pure renames in any layer:** update the name and every use, and change
+  nothing else. Use Grep to find every use, including tests and previews.
 
-Anything else, including `domain/`, `data/`, `di/`, `MainActivity.kt`,
-Gradle files, the version catalog, `.claude/` and `scripts/`, is out of
-scope.
+Never change `.claude/`, `scripts/`, Gradle files or the version catalog.
 
-**If the task needs an out-of-scope change, don't make it.** Stop before
-editing anything and report `ESCALATE` (see Output) with what is needed and
-which tier fits (`chore` or `full`). Examples that need escalation: a new
-field on a model, a new repository call, a new dependency, a new screen with
-its own data.
+**If the task needs anything else, don't do it.** Check the red flags in
+`change-tiers.md` before editing. If the task hits one, or would change
+behaviour beyond the screen, stop before editing anything and report
+`ESCALATE` (see Output) with the red flag and the tier that fits (`chore` or
+`full`). Examples: renaming a Room entity property or a DTO property, adding
+a field to a model, a new repository call, a new dependency, a change to how
+a ViewModel behaves.
 
 ## How to work
 
