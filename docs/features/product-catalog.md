@@ -1,6 +1,6 @@
 # Product catalog
 
-- **Status:** approved
+- **Status:** in progress
 - **Slug:** `product-catalog` (this file is `docs/features/product-catalog.md`)
 - **Request:** "show the product catalog from the API, stored in Room so it still shows offline"
 
