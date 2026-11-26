@@ -43,3 +43,10 @@ Subagents live in `.claude/agents/`, one file per agent:
   the task; returns PASS or CHANGES_REQUESTED with findings
 - `apply-tweak`: presentation-only changes (`presentation/`, `res/`); stops
   and escalates if anything else is needed
+
+## Workflow
+
+Changes go through `/feature-pipeline <tweak|chore|full> <task>`
+(`.claude/skills/feature-pipeline/`). It picks the agent for the tier, runs
+`scripts/verify.sh` and `code-reviewer`, and asks for approval before
+committing. Only `tweak` is available so far.
