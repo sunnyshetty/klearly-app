@@ -121,8 +121,8 @@ currently `MainActivity` plus a placeholder `presentation/App.kt`.
   ProductDto(val id: String, val name: String? = null, val data: JsonObject?
   = null)`. `data` stays raw, as the architecture rule says. Json config:
   `ignoreUnknownKeys = true`.
-- `data/remote/SafeApiCall.kt`: `suspend fun <T> safeApiCall(logger:
-  ErrorLogger, block: suspend () -> T): DataResult<T>`, the only `catch` in
+- `data/remote/SafeApiCall.kt`: `suspend fun <T> safeApiCall(block:
+  suspend () -> T): DataResult<T>`, the only `catch` in
   `data`, in the fixed order from `error-handling.md`: rethrow
   `CancellationException`, then `HttpException` (404 → `NotFound`,
   405 → `ReadOnly`, 429 → `RateLimited`, else `Unknown`), then `IOException`
@@ -134,10 +134,11 @@ currently `MainActivity` plus a placeholder `presentation/App.kt`.
     that are labelled as synthetic. If a real rate-limit response uses
     another code, it shows `error_unknown` without crashing. That response
     is then recorded and the mapping fixed as a `chore`.
-- `data/remote/ErrorLogger.kt`: `fun interface ErrorLogger { fun log(message:
-  String, throwable: Throwable?) }` and `AndroidErrorLogger` (uses
-  `android.util.Log`). It's injected so that JVM unit tests don't hit the
-  unmocked `Log`.
+- Logging: `safeApiCall` logs through `Timber.e(...)` directly; there is no
+  logger interface (`ErrorLogger.kt` is removed). Timber is a no-op when no
+  tree is planted, so JVM unit tests don't hit the unmocked
+  `android.util.Log`. Tests that check logging plant a small test
+  `Timber.Tree` that records calls and uproot it afterwards.
 - `data/mapper/ProductMapper.kt`, where the inconsistent `data` map is
   normalized:
   - `ProductDto.toEntity(position: Int): ProductEntity`,
@@ -179,7 +180,7 @@ currently `MainActivity` plus a placeholder `presentation/App.kt`.
   products.
 - `data/repository/OfflineFirstProductRepository.kt`: implements
   `ProductRepository`. Constructor: `ProductApi`, `CatalogDao`, `Clock`
-  (`kotlin.time.Clock`), `ErrorLogger`, `maxAge: Duration = 24.hours`.
+  (`kotlin.time.Clock`), `maxAge: Duration = 24.hours`.
   - `observeProducts` / `observeLastUpdated`: map the DAO flows.
   - `refresh()`: `safeApiCall { api.getProducts() }`. On success, map with
     positions and call `replaceBuiltIn(…, clock.now())`. On failure, return
@@ -242,13 +243,14 @@ currently `MainActivity` plus a placeholder `presentation/App.kt`.
   `retryOnConnectionFailure(false)`, so OkHttp never replays a dropped
   request against the 50-a-day budget), `Retrofit`
   with base URL `https://api.restful-api.dev/` and the kotlinx.serialization
-  converter, `ProductApi`, `ErrorLogger` → `AndroidErrorLogger`.
+  converter, `ProductApi`.
 - `di/DatabaseModule.kt`: `KlearlyDatabase` (`klearly.db`), `CatalogDao`.
 - `di/RepositoryModule.kt`: `Clock.System`, `ProductRepository` →
   `OfflineFirstProductRepository`.
 - `di/ViewModelModule.kt`: `ProductListViewModel`.
 - `KlearlyApplication.kt` (in `com.klearly.app`): `startKoin` with the four
-  modules.
+  modules, and `Timber.plant(Timber.DebugTree())` only when
+  `BuildConfig.DEBUG`. Release builds plant no tree for now.
 - `AndroidManifest.xml`: `android:name=".KlearlyApplication"` and the
   `INTERNET` permission.
 
@@ -278,7 +280,7 @@ changes what Room holds.
 
 | Red flag | Handling |
 |---|---|
-| New dependency, version catalog and Gradle changes | Three dependency-only steps (1–3). App: `org.jetbrains.kotlinx:kotlinx-serialization-json`, Kotlin serialization plugin (`org.jetbrains.kotlin.plugin.serialization`, `version.ref = "kotlin"`), `com.squareup.retrofit2:retrofit` + `converter-kotlinx-serialization` (Retrofit 3), `com.squareup.okhttp3:okhttp` (the existing `okhttp` key is lowered from 5.5.1 to 5.4.0, the newest OkHttp whose okhttp-android AAR builds with compileSdk 36 (5.5.x needs compileSdk 37); this also moves the mockwebserver3 test dependency to 5.4.0 so the two stay matched), `androidx.room:room-runtime` + `room-ktx` + `room-compiler` (KSP), the `com.google.devtools.ksp` and `androidx.room` plugins, `io.insert-koin:koin-android` + `koin-androidx-compose`, `androidx.lifecycle:lifecycle-runtime-compose` + `lifecycle-viewmodel-compose`. Test-only: `org.robolectric:robolectric`, `androidx.test:core`, `io.insert-koin:koin-test`. Each step pins the newest version that resolves and builds with compileSdk 36, AGP 9.0.1 and Kotlin 2.4.10, and names the versions in its commit message. Gradle: `testOptions.unitTests.isIncludeAndroidResources = true` (Robolectric) and `room { schemaDirectory("$projectDir/schemas") }`. |
+| New dependency, version catalog and Gradle changes | Three dependency-only steps (1–3). App: `org.jetbrains.kotlinx:kotlinx-serialization-json`, Kotlin serialization plugin (`org.jetbrains.kotlin.plugin.serialization`, `version.ref = "kotlin"`), `com.squareup.retrofit2:retrofit` + `converter-kotlinx-serialization` (Retrofit 3), `com.squareup.okhttp3:okhttp` (the existing `okhttp` key is lowered from 5.5.1 to 5.4.0, the newest OkHttp whose okhttp-android AAR builds with compileSdk 36 (5.5.x needs compileSdk 37); this also moves the mockwebserver3 test dependency to 5.4.0 so the two stay matched), `androidx.room:room-runtime` + `room-ktx` + `room-compiler` (KSP), the `com.google.devtools.ksp` and `androidx.room` plugins, `io.insert-koin:koin-android` + `koin-androidx-compose`, `androidx.lifecycle:lifecycle-runtime-compose` + `lifecycle-viewmodel-compose`, `com.jakewharton.timber:timber` (added by a separate `chore` commit that replaces `ErrorLogger`; version as chosen in that chore). Test-only: `org.robolectric:robolectric`, `androidx.test:core`, `io.insert-koin:koin-test`. Each step pins the newest version that resolves and builds with compileSdk 36, AGP 9.0.1 and Kotlin 2.4.10, and names the versions in its commit message. Gradle: `testOptions.unitTests.isIncludeAndroidResources = true` (Robolectric) and `room { schemaDirectory("$projectDir/schemas") }`. |
 | KSP with Kotlin 2.4.10 / AGP 9 built-in Kotlin (unverified) | Step 2 adds only Room + KSP and must prove it with a throwaway check: `assembleDebug` with the KSP and Room plugins applied, plus a local, uncommitted `@Entity`/`@Dao`/`@Database` compile check that is deleted before the commit. Decided: use the newest KSP release that declares Kotlin 2.4 support. If none builds, the step stops with `ESCALATE`. The preferred fallback is Room with the `com.android.legacy-kapt` plugin, which leaves the toolchain alone, rather than pinning Kotlin to an older version. |
 | Room schema change | New database `KlearlyDatabase` version 1 with tables `products` and `catalog_sync`. No migration needed for version 1. The schema JSON is exported to `app/schemas/1.json` and committed so later versions can add tested migrations. No destructive fallback. |
 | DTO field / API path | New `ProductDto` (`id`, `name`, raw `data`) and path `objects`. Parsing is tested against the recorded `GET /objects` response. |
@@ -422,8 +424,8 @@ Each step builds, passes `scripts/verify.sh` and is one commit.
    database yet) and `data/mapper/ProductMapper.kt`, plus
    `ProductMapperTest`. Covers AC-2 and AC-11.
 6. **Add product API and safeApiCall** (`feat`): `data/remote/ProductApi.kt`,
-   `data/remote/SafeApiCall.kt`, `data/remote/ErrorLogger.kt` (with
-   `AndroidErrorLogger`), `SafeApiCallTest`. Covers AC-1 (parsing), AC-6,
+   `data/remote/SafeApiCall.kt` (logs with `Timber.e(...)`),
+   `SafeApiCallTest`. Covers AC-1 (parsing), AC-6,
    AC-8, AC-9 and AC-12.
 7. **Add Room database for the catalog** (`feat`):
    `data/local/CatalogSyncEntity.kt`, `data/local/CatalogDao.kt`,
@@ -446,7 +448,8 @@ Each step builds, passes `scripts/verify.sh` and is one commit.
     AC-6, AC-7 and AC-11.
 11. **Wire up Koin and show the catalog** (`feat`): `di/NetworkModule.kt`,
     `di/DatabaseModule.kt`, `di/RepositoryModule.kt`,
-    `di/ViewModelModule.kt`, `KlearlyApplication.kt`, `AndroidManifest.xml`
+    `di/ViewModelModule.kt`, `KlearlyApplication.kt` (plants
+    `Timber.DebugTree()` in debug builds only), `AndroidManifest.xml`
     (application name and `INTERNET`), `presentation/App.kt` (shows
     `ProductListRoute()`), `KoinModulesTest`, and
     `app/src/test/java/com/klearly/app/data/remote/SafeApiCallTest.kt` (its
