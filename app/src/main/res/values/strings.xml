@@ -2,4 +2,14 @@
 <resources>
     <!-- App -->
     <string name="app_name" translatable="false">Klearly</string>
+
+    <!-- Common -->
+    <string name="common_retry">Retry</string>
+
+    <!-- Errors -->
+    <string name="error_network">Can\'t reach the server. Check your connection and try again.</string>
+    <string name="error_rate_limited">The daily request limit has been reached. Try again later.</string>
+    <string name="error_unknown">Something went wrong. Try again later.</string>
+    <string name="error_not_found">This product doesn\'t exist anymore.</string>
+    <string name="error_item_read_only">This product can\'t be changed.</string>
 </resources>
