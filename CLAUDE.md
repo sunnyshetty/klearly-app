@@ -34,3 +34,12 @@ To add a rule, create a new file there, list it above, and add its checks to
 
 A line that is a deliberate exception to a check ends with
 `// verify:allow <reason>`. The reason is required, and it shows up in review.
+
+## Agents
+
+Subagents live in `.claude/agents/`, one file per agent:
+
+- `code-reviewer`: read-only review of a diff against the rules, the tier and
+  the task; returns PASS or CHANGES_REQUESTED with findings
+- `apply-tweak`: presentation-only changes (`presentation/`, `res/`); stops
+  and escalates if anything else is needed
