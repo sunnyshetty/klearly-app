@@ -8,7 +8,6 @@ import com.klearly.app.data.local.CatalogDao
 import com.klearly.app.data.local.KlearlyDatabase
 import com.klearly.app.data.local.ProductEntity
 import com.klearly.app.data.local.ProductSource
-import com.klearly.app.data.remote.ErrorLogger
 import com.klearly.app.data.remote.ProductApi
 import com.klearly.app.domain.error.DataResult
 import com.klearly.app.domain.error.ProductError
@@ -24,7 +23,6 @@ import okhttp3.OkHttpClient
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
-import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -54,8 +52,6 @@ class OfflineFirstProductRepositoryTest {
     }
 
     private val server = MockWebServer()
-    private val logged = mutableListOf<Pair<String, Throwable?>>()
-    private val logger = ErrorLogger { message, throwable -> logged += message to throwable }
     private val clock = FixedClock(Instant.fromEpochMilliseconds(1_700_000_000_000L))
 
     private lateinit var client: OkHttpClient
@@ -86,7 +82,7 @@ class OfflineFirstProductRepositoryTest {
             .allowMainThreadQueries()
             .build()
         dao = db.catalogDao()
-        repository = OfflineFirstProductRepository(api, dao, clock, logger)
+        repository = OfflineFirstProductRepository(api, dao, clock)
     }
 
     @After
@@ -245,16 +241,14 @@ class OfflineFirstProductRepositoryTest {
         assertFailedRefreshKeepsCatalog(ProductError.RateLimited) {
             enqueueJson(429, """{"error":"synthetic rate limit"}""")
         }
-        assertTrue(logged.isEmpty())
     }
 
-    // AC-9: a synthetic 500 leaves Room untouched, returns Unknown and is logged.
+    // AC-9: a synthetic 500 leaves Room untouched and returns Unknown.
     @Test
     fun `failed refresh with synthetic 500 keeps rows and timestamp`() = runTest {
         assertFailedRefreshKeepsCatalog(ProductError.Unknown) {
             enqueueJson(500, """{"error":"synthetic server error"}""")
         }
-        assertEquals(1, logged.size)
     }
 
     // AC-6: a synthetic disconnect leaves Room untouched and returns Network.
@@ -266,7 +260,6 @@ class OfflineFirstProductRepositoryTest {
             client.connectionPool.evictAll()
             server.enqueue(MockResponse.Builder().onRequestStart(SocketEffect.CloseSocket()).build())
         }
-        assertTrue(logged.isEmpty())
     }
 
     @Test

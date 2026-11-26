@@ -4,7 +4,6 @@ import com.klearly.app.data.local.CatalogDao
 import com.klearly.app.data.local.ProductSource
 import com.klearly.app.data.mapper.toDomain
 import com.klearly.app.data.mapper.toEntity
-import com.klearly.app.data.remote.ErrorLogger
 import com.klearly.app.data.remote.ProductApi
 import com.klearly.app.data.remote.safeApiCall
 import com.klearly.app.domain.error.DataResult
@@ -25,7 +24,6 @@ class OfflineFirstProductRepository(
     private val api: ProductApi,
     private val dao: CatalogDao,
     private val clock: Clock,
-    private val logger: ErrorLogger,
     private val maxAge: Duration = 24.hours,
 ) : ProductRepository {
 
@@ -36,7 +34,7 @@ class OfflineFirstProductRepository(
         dao.observeLastRefreshedAt().map { millis -> millis?.let(Instant::fromEpochMilliseconds) }
 
     override suspend fun refresh(): DataResult<Unit> =
-        when (val result = safeApiCall(logger) { api.getProducts() }) {
+        when (val result = safeApiCall { api.getProducts() }) {
             is DataResult.Success -> {
                 val entities = result.value.mapIndexed { position, dto -> dto.toEntity(position) }
                 dao.replaceBuiltIn(entities, refreshedAt = clock.now().toEpochMilliseconds())

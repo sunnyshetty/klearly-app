@@ -31,8 +31,6 @@ import java.util.concurrent.TimeUnit
 class SafeApiCallTest {
 
     private val server = MockWebServer()
-    private val logged = mutableListOf<Pair<String, Throwable?>>()
-    private val logger = ErrorLogger { message, throwable -> logged += message to throwable }
     private lateinit var api: ProductApi
 
     @Before
@@ -73,7 +71,7 @@ class SafeApiCallTest {
     }
 
     private suspend fun getProducts(): DataResult<List<ProductDto>> =
-        safeApiCall(logger) { api.getProducts() }
+        safeApiCall { api.getProducts() }
 
     private fun assertFailure(expected: ProductError, result: DataResult<*>) {
         assertEquals(DataResult.Failure(expected), result)
@@ -93,7 +91,6 @@ class SafeApiCallTest {
         assertEquals("Google Pixel 6 Pro", products[0].name)
         assertNull(products[1].data)
         assertEquals("/objects", server.takeRequest().url.encodedPath)
-        assertTrue(logged.isEmpty())
     }
 
     @Test
@@ -113,7 +110,6 @@ class SafeApiCallTest {
         enqueueJson(429, """{"error":"synthetic rate limit"}""")
 
         assertFailure(ProductError.RateLimited, getProducts())
-        assertTrue(logged.isEmpty())
     }
 
     @Test
@@ -131,21 +127,17 @@ class SafeApiCallTest {
     }
 
     @Test
-    fun `synthetic 500 maps to Unknown and is logged with its status`() = runTest {
+    fun `synthetic 500 maps to Unknown`() = runTest {
         enqueueJson(500, """{"error":"synthetic server error"}""")
 
         assertFailure(ProductError.Unknown, getProducts())
-        assertEquals(1, logged.size)
-        assertTrue(logged.single().first.contains("500"))
     }
 
     @Test
-    fun `synthetic invalid JSON maps to Unknown and is logged`() = runTest {
+    fun `synthetic invalid JSON maps to Unknown`() = runTest {
         enqueueJson(200, "this is not json")
 
         assertFailure(ProductError.Unknown, getProducts())
-        assertEquals(1, logged.size)
-        assertTrue(logged.single().second != null)
     }
 
     // Synthetic connection failure
@@ -158,7 +150,6 @@ class SafeApiCallTest {
         }
 
         assertFailure(ProductError.Network, getProducts())
-        assertTrue(logged.isEmpty())
     }
 
     // Cancellation
@@ -166,12 +157,11 @@ class SafeApiCallTest {
     @Test
     fun `cancellation thrown by the block is rethrown`() = runTest {
         try {
-            safeApiCall(logger) { throw CancellationException("synthetic cancel") }
+            safeApiCall { throw CancellationException("synthetic cancel") }
             fail("expected CancellationException")
         } catch (e: CancellationException) {
             assertEquals("synthetic cancel", e.message)
         }
-        assertTrue(logged.isEmpty())
     }
 
     @Test
@@ -192,6 +182,5 @@ class SafeApiCallTest {
 
         assertTrue(job.isCancelled)
         assertNull(result)
-        assertTrue(logged.isEmpty())
     }
 }

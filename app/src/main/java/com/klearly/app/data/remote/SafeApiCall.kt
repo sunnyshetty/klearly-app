@@ -4,6 +4,7 @@ import com.klearly.app.domain.error.DataResult
 import com.klearly.app.domain.error.ProductError
 import kotlinx.coroutines.CancellationException
 import retrofit2.HttpException
+import timber.log.Timber
 import java.io.IOException
 
 /**
@@ -11,27 +12,27 @@ import java.io.IOException
  * [ProductError], in the order fixed by `error-handling.md`. Cancellation is
  * always rethrown.
  */
-suspend fun <T> safeApiCall(logger: ErrorLogger, block: suspend () -> T): DataResult<T> =
+suspend fun <T> safeApiCall(block: suspend () -> T): DataResult<T> =
     try {
         DataResult.Success(block())
     } catch (e: CancellationException) {
         throw e
     } catch (e: HttpException) {
-        DataResult.Failure(e.toProductError(logger))
+        DataResult.Failure(e.toProductError())
     } catch (e: IOException) {
         DataResult.Failure(ProductError.Network)
     } catch (e: Exception) {
-        logger.log("Unexpected API failure", e)
+        Timber.e(e, "Unexpected API failure")
         DataResult.Failure(ProductError.Unknown)
     }
 
 // 429 and 405 are not confirmed against real responses (see the product-catalog spec).
-private fun HttpException.toProductError(logger: ErrorLogger): ProductError = when (code()) {
+private fun HttpException.toProductError(): ProductError = when (code()) {
     404 -> ProductError.NotFound
     405 -> ProductError.ReadOnly
     429 -> ProductError.RateLimited
     else -> {
-        logger.log("Unexpected HTTP status ${code()}", this)
+        Timber.e(this, "Unexpected HTTP status ${code()}")
         ProductError.Unknown
     }
 }
