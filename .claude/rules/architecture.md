@@ -20,10 +20,10 @@ com.klearly.app
 ├── domain/
 │   ├── model/               Product and other business models
 │   ├── repository/          repository interfaces
-│   ├── error/               ProductError (RateLimited, ReadOnly, NotFound, Network, Unknown)
+│   ├── error/               ProductError and DataResult (see error-handling.md)
 │   └── usecase/             only when an action spans several calls
 ├── data/
-│   ├── remote/              Retrofit API + dto/ (raw API shapes, data kept as JsonObject)
+│   ├── remote/              Retrofit API, safeApiCall, dto/ (raw API shapes, data kept as JsonObject)
 │   ├── local/               Room database, DAO, entities, type converters
 │   ├── mapper/              DTO ↔ entity ↔ domain; price/Price/null normalized here
 │   ├── repository/          repository implementations
@@ -74,7 +74,8 @@ com.klearly.app
 - DTOs stay inside `data`. The data layer exposes only domain models, converted
   by explicit mapper functions. This is where the inconsistent `data` map
   (`price` / `Price` / missing / `null`) is normalized. HTTP and parse failures
-  become domain error types, never raw exceptions.
+  become `ProductError` values via `safeApiCall`, never raw exceptions (see
+  `error-handling.md`).
 - Banned imports:
   - `androidx.compose.*` and `com.klearly.app.presentation.*`
   - `org.koin.*`: bindings belong in `di`

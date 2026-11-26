@@ -22,6 +22,8 @@ automatically. They apply to every change.
 
 - `architecture.md`: stack, folder structure, offline-first data flow, layer
   boundaries and banned imports
+- `error-handling.md`: typed `DataResult`/`ProductError`, one catch point,
+  never swallow `CancellationException`
 - `localized-strings.md`: all user-visible text goes in `strings.xml`
 
 To add a rule, create a new file there and list it above.
