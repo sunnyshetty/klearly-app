@@ -137,8 +137,10 @@ currently `MainActivity` plus a placeholder `presentation/App.kt`.
 - Logging: `safeApiCall` logs through `Timber.e(...)` directly; there is no
   logger interface (`ErrorLogger.kt` is removed). Timber is a no-op when no
   tree is planted, so JVM unit tests don't hit the unmocked
-  `android.util.Log`. Tests that check logging plant a small test
-  `Timber.Tree` that records calls and uproot it afterwards.
+  `android.util.Log`. Logging is not asserted in tests: they cover the
+  behaviour (the `DataResult` for each error, nothing written on failure),
+  and the "unexpected errors are logged" rule from `error-handling.md` is
+  enforced by code review.
 - `data/mapper/ProductMapper.kt`, where the inconsistent `data` map is
   normalized:
   - `ProductDto.toEntity(position: Int): ProductEntity`,
@@ -331,7 +333,7 @@ Added to `app/src/main/res/values/strings.xml`, grouped by screen:
   - `data/remote/SafeApiCallTest` (MockWebServer, `ProductApi` built like in
     `NetworkModule`): 200 with the recorded list → 13 DTOs (AC-1); recorded
     `objects_by_id.json` parses too; synthetic 429 → `RateLimited` (AC-8);
-    500 and invalid JSON → `Unknown` and logged (AC-9); 404 → `NotFound`;
+    500 and invalid JSON → `Unknown` (AC-9); 404 → `NotFound`;
     405 → `ReadOnly`; disconnect at start → `Network` (AC-6); a cancelled
     call rethrows `CancellationException` and returns no `Failure` (AC-12).
   - `data/local/CatalogDaoTest` (Robolectric, in-memory Room). Decided:
@@ -385,8 +387,11 @@ On an emulator or device. This makes about 2 real requests.
    TalkBack reads the loading indicator.
 7. Read the README section (AC-13).
 
-AC-4, AC-8, AC-9, AC-10, AC-11 and AC-12 are covered by tests only. They
-can't be triggered on a device without spending requests or waiting 24 h.
+AC-4, AC-8, AC-10, AC-11 and AC-12 are covered by tests only. AC-9's
+outcome (catalog kept, `error_unknown`, no crash) is covered by tests, and
+its "the error is logged" part is checked in code review (see Logging in
+Design). They can't be triggered on a device without spending requests or
+waiting 24 h.
 
 ## Implementation steps
 
