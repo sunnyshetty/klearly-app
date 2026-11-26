@@ -238,7 +238,9 @@ currently `MainActivity` plus a placeholder `presentation/App.kt`.
 ### DI (`com.klearly.app.di`) and app entry
 
 - `di/NetworkModule.kt`: `Json`, `OkHttpClient` (connect/read/write timeouts
-  of 15 s, so timeouts surface as `IOException` → `Network`), `Retrofit`
+  of 15 s, so timeouts surface as `IOException` → `Network`;
+  `retryOnConnectionFailure(false)`, so OkHttp never replays a dropped
+  request against the 50-a-day budget), `Retrofit`
   with base URL `https://api.restful-api.dev/` and the kotlinx.serialization
   converter, `ProductApi`, `ErrorLogger` → `AndroidErrorLogger`.
 - `di/DatabaseModule.kt`: `KlearlyDatabase` (`klearly.db`), `CatalogDao`.
@@ -280,7 +282,7 @@ changes what Room holds.
 | KSP with Kotlin 2.4.10 / AGP 9 built-in Kotlin (unverified) | Step 2 adds only Room + KSP and must prove it with a throwaway check: `assembleDebug` with the KSP and Room plugins applied, plus a local, uncommitted `@Entity`/`@Dao`/`@Database` compile check that is deleted before the commit. Decided: use the newest KSP release that declares Kotlin 2.4 support. If none builds, the step stops with `ESCALATE`. The preferred fallback is Room with the `com.android.legacy-kapt` plugin, which leaves the toolchain alone, rather than pinning Kotlin to an older version. |
 | Room schema change | New database `KlearlyDatabase` version 1 with tables `products` and `catalog_sync`. No migration needed for version 1. The schema JSON is exported to `app/schemas/1.json` and committed so later versions can add tested migrations. No destructive fallback. |
 | DTO field / API path | New `ProductDto` (`id`, `name`, raw `data`) and path `objects`. Parsing is tested against the recorded `GET /objects` response. |
-| New network calls | Only `GET /objects`. It runs on first launch (empty database), when the last successful refresh is 24 h old or more, on pull-to-refresh, and on Retry. It never runs on rotation or when the screen is shown again within 24 h. **Typical session:** 1 request on the first launch, then 0 per launch within 24 h, plus 1 per pull-to-refresh. No automatic retries. |
+| New network calls | Only `GET /objects`. It runs on first launch (empty database), when the last successful refresh is 24 h old or more, on pull-to-refresh, and on Retry. It never runs on rotation or when the screen is shown again within 24 h. **Typical session:** 1 request on the first launch, then 0 per launch within 24 h, plus 1 per pull-to-refresh. No automatic retries: the app never retries on its own, and the production `OkHttpClient` sets `retryOnConnectionFailure(false)` so OkHttp doesn't replay a GET whose connection dropped. |
 | `ProductError` / `DataResult` | Created for the first time, exactly as in `error-handling.md`, with all five cases. |
 | DI wiring | New `di/` modules and `KlearlyApplication` in step 11. A Koin `verify()` test checks the graph. |
 | ViewModel / UI state logic | New `ProductListViewModel`, covered by ViewModel tests. |
@@ -446,7 +448,11 @@ Each step builds, passes `scripts/verify.sh` and is one commit.
     `di/DatabaseModule.kt`, `di/RepositoryModule.kt`,
     `di/ViewModelModule.kt`, `KlearlyApplication.kt`, `AndroidManifest.xml`
     (application name and `INTERNET`), `presentation/App.kt` (shows
-    `ProductListRoute()`), `KoinModulesTest`. After this step the feature
+    `ProductListRoute()`), `KoinModulesTest`, and
+    `app/src/test/java/com/klearly/app/data/remote/SafeApiCallTest.kt` (its
+    client uses `retryOnConnectionFailure(false)`, the disconnect test
+    enqueues a single disconnect and asserts `server.requestCount == 1`).
+    After this step the feature
     works end to end and the manual check can run.
 12. **Document the catalog behaviour in the README** (`docs`): create
     `README.md` covering the price rule (the `price` / `Price` / missing /
