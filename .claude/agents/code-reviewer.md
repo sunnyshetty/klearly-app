@@ -20,7 +20,8 @@ The caller gives you:
   uncommitted changes.
 - For `chore`: the kind of change and the approved red flags, each with how
   it should be handled
-- Optionally a spec file (`docs/features/<name>.md`) for `full` changes
+- For `full`: the spec file (`docs/features/<slug>.md`) and either a step
+  number (review that step) or "whole feature" (the final check)
 
 ## How to review
 
@@ -38,8 +39,13 @@ The caller gives you:
      - `chore`: no new feature for the user. Red flags only as approved, and
        handled as stated. A bug fix has a test that reproduces it, when the
        project has a test setup.
-     - `full`: matches the spec's files and acceptance criteria, and every
-       red flag it hits is handled as the spec says
+     - `full`, one step: does that step as the spec describes, touches only
+       its files (plus tests and small helpers), nothing from later steps,
+       its tests cover the criteria the step names, red flags handled as the
+       spec says
+     - `full`, whole feature: every acceptance criterion is met and covered
+       by a test or the manual check; anything in "Out of scope" was not
+       built
    - Architecture: dependency direction, DTOs or entities leaking out of
      `data`, a use case that only forwards one call, business logic in
      composables

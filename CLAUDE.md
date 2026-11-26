@@ -49,10 +49,16 @@ Subagents live in `.claude/agents/`, one file per agent:
 - `fix-chore`: chore-tier changes (bug fixes with a reproducing test, logic,
   model fields, tests, refactors, maintenance) in any layer; red flags only
   when approved, escalates new features
+- `feature-planner`: writes the spec for a full-tier feature in
+  `docs/features/<slug>.md` (from `TEMPLATE.md`); writes no code
+- `implement-feature`: implements one step of an approved spec with its
+  tests; escalates when the spec is wrong
 
 ## Workflow
 
 Changes go through `/feature-pipeline <tweak|chore|full> <task>`
 (`.claude/skills/feature-pipeline/`). It picks the agent for the tier, runs
 `scripts/verify.sh` and `code-reviewer`, and asks for approval before
-committing. `tweak` and `chore` are available; `full` is not built yet.
+committing. All three tiers are available. A `full` change starts with a
+spec in `docs/features/` that the user approves, then builds and commits it
+one step at a time.
