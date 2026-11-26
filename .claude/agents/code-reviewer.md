@@ -18,6 +18,8 @@ The caller gives you:
 - **Diff scope:** for example "uncommitted changes" (`git diff HEAD` plus
   untracked files) or a commit range. If it isn't given, review the
   uncommitted changes.
+- For `chore`: the kind of change and the approved red flags, each with how
+  it should be handled
 - Optionally a spec file (`docs/features/<name>.md`) for `full` changes
 
 ## How to review
@@ -33,7 +35,9 @@ The caller gives you:
      - `tweak`: no behaviour change beyond the screen, or a pure rename.
        Changes outside `presentation/` and `res/` must be rename-only.
        Any red flag is a blocker.
-     - `chore`: no new feature for the user
+     - `chore`: no new feature for the user. Red flags only as approved, and
+       handled as stated. A bug fix has a test that reproduces it, when the
+       project has a test setup.
      - `full`: matches the spec's files and acceptance criteria, and every
        red flag it hits is handled as the spec says
    - Architecture: dependency direction, DTOs or entities leaking out of

@@ -46,10 +46,13 @@ Subagents live in `.claude/agents/`, one file per agent:
   the task; returns PASS or CHANGES_REQUESTED with findings
 - `apply-tweak`: tweak-tier changes (screen-only changes, pure renames in any
   layer); stops and escalates on any red flag
+- `fix-chore`: chore-tier changes (bug fixes with a reproducing test, logic,
+  model fields, tests, refactors, maintenance) in any layer; red flags only
+  when approved, escalates new features
 
 ## Workflow
 
 Changes go through `/feature-pipeline <tweak|chore|full> <task>`
 (`.claude/skills/feature-pipeline/`). It picks the agent for the tier, runs
 `scripts/verify.sh` and `code-reviewer`, and asks for approval before
-committing. Only `tweak` is available so far.
+committing. `tweak` and `chore` are available; `full` is not built yet.
