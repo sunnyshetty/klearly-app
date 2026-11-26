@@ -7,9 +7,55 @@ one of these layers, except the composition-root files listed below.
 Dependencies point inward: `presentation → domain ← data`. Domain depends on
 nothing. Data and presentation never depend on each other.
 
+**Stack:** Retrofit 3 + OkHttp 5 + kotlinx.serialization for networking, Room
+(KSP) for local storage, Koin for DI, Navigation Compose with type-safe routes.
+
+**Folder structure:**
+
+```text
+com.klearly.app
+├── MainActivity.kt          hosts the UI
+├── KlearlyApplication.kt    starts Koin
+├── di/                      Koin modules: the only place bindings live
+├── domain/
+│   ├── model/               Product and other business models
+│   ├── repository/          repository interfaces
+│   ├── error/               ProductError (RateLimited, ReadOnly, NotFound, Network, Unknown)
+│   └── usecase/             only when an action spans several calls
+├── data/
+│   ├── remote/              Retrofit API + dto/ (raw API shapes, data kept as JsonObject)
+│   ├── local/               Room database, DAO, entities, type converters
+│   ├── mapper/              DTO ↔ entity ↔ domain; price/Price/null normalized here
+│   ├── repository/          repository implementations
+│   └── fake/                fake repositories for building the UI without requests
+└── presentation/
+    ├── App.kt
+    ├── navigation/          routes and NavHost
+    ├── theme/
+    ├── common/              shared UI pieces, UiText, ProductError → @StringRes
+    └── <feature>/           one package per screen: Screen, ViewModel, UiState
+                             (productlist, productdetail, productform)
+```
+
+**Data flow (offline-first):**
+- Room is the single source of truth. Screens observe DAO `Flow`s through the
+  repository and never read the network directly.
+- A refresh fetches from the API and writes into Room. Built-in rows are
+  replaced; products the user created (marked by a `source` column) are kept.
+- Create, edit and delete call the API, then write the result into Room. They
+  never reload the whole list.
+- The list is fetched from the network only on first launch (empty database),
+  on a manual refresh, or when the cache is stale. Never on each screen visit:
+  the API allows 50 requests a day.
+- When the network fails, the screen keeps showing the stored catalog, with
+  when it was last updated and a clear error message.
+
 **Domain (`com.klearly.app.domain…`)**
-- Holds business models, repository interfaces, use cases and the error types
-  the UI reacts to (for example rate-limited, read-only item, not found).
+- Holds business models, repository interfaces and the error types the UI
+  reacts to (for example rate-limited, read-only item, not found).
+- Use cases are added only when an action combines several repository calls
+  or holds real business logic. A use case that only forwards one call is not
+  allowed; ViewModels call the repository interface directly instead.
 - Pure Kotlin only. It may use `kotlinx.coroutines` (`Flow`, `suspend`).
 - Banned imports:
   - `android.*` and `androidx.*`, all Android framework and Jetpack code
@@ -19,16 +65,19 @@ nothing. Data and presentation never depend on each other.
   - DI framework APIs (`org.koin.*`, `dagger.*`): bindings belong in `di`
 
 **Data (`com.klearly.app.data…`)**
-- Talks to the restful-api.dev API, local storage (such as the IDs of products
-  the user created) and the fake data source. It implements the domain
-  repository interfaces.
+- Talks to the restful-api.dev API, the Room database and the fake data
+  source. It implements the domain repository interfaces.
+- Room annotations, entities and DAOs stay in `data.local`. Entities never
+  leave the data layer.
+- Classes use plain constructor parameters. They don't import Koin; `di`
+  creates them.
 - DTOs stay inside `data`. The data layer exposes only domain models, converted
   by explicit mapper functions. This is where the inconsistent `data` map
   (`price` / `Price` / missing / `null`) is normalized. HTTP and parse failures
   become domain error types, never raw exceptions.
 - Banned imports:
   - `androidx.compose.*` and `com.klearly.app.presentation.*`
-  - DI module definitions: bindings belong in `di`
+  - `org.koin.*`: bindings belong in `di`
 
 **Presentation (`com.klearly.app.presentation…`)**
 - Holds composables, ViewModels, UI state and the theme.
@@ -39,14 +88,16 @@ nothing. Data and presentation never depend on each other.
 - Banned imports:
   - `com.klearly.app.data.*`: depend on domain interfaces and models, never on
     DTOs or repository implementations
-  - HTTP clients and `kotlinx.serialization.*`
+  - HTTP clients, `kotlinx.serialization.*` and `androidx.room.*`
   - No network or storage calls inside composables
+- Koin in presentation is limited to `koinViewModel()` in screen-level
+  composables. ViewModels themselves don't import Koin.
 
 **Composition root (exempt from the layer rules)**
 - `com.klearly.app.di…` is the only place where implementations are bound to
   interfaces. It may import from every layer.
-- `MainActivity.kt` and the `Application` class, if one is added, live directly
-  in `com.klearly.app`. They only wire things together and host the UI.
+- `MainActivity.kt` and `KlearlyApplication.kt` live directly in
+  `com.klearly.app`. They only start Koin and host the UI.
 
 Any other file directly in `com.klearly.app`, or in a package outside
 `domain`, `data`, `presentation` and `di`, is a violation.
@@ -65,7 +116,8 @@ Quick import check:
 
 ```bash
 grep -rnE '^import (android|androidx|okhttp3|retrofit2|io\.ktor|kotlinx\.serialization|org\.koin|dagger|com\.klearly\.app\.(data|presentation))\.' app/src/main/java/com/klearly/app/domain
-grep -rnE '^import (androidx\.compose|com\.klearly\.app\.presentation)\.' app/src/main/java/com/klearly/app/data
-grep -rnE '^import (okhttp3|retrofit2|io\.ktor|kotlinx\.serialization|com\.klearly\.app\.data)\.' app/src/main/java/com/klearly/app/presentation
+grep -rnE '^import (androidx\.compose|org\.koin|com\.klearly\.app\.presentation)\.' app/src/main/java/com/klearly/app/data
+grep -rnE '^import (okhttp3|retrofit2|io\.ktor|kotlinx\.serialization|androidx\.room|com\.klearly\.app\.data)\.' app/src/main/java/com/klearly/app/presentation
+grep -rlE '^import org\.koin\.' app/src/main/java/com/klearly/app/presentation | grep -E 'ViewModel\.kt$'
 find app/src/main/java/com/klearly/app -maxdepth 1 -name '*.kt' ! -name 'MainActivity.kt' ! -name '*Application.kt'
 ```
