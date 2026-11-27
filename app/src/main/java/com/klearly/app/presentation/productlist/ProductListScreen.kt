@@ -2,9 +2,11 @@ package com.klearly.app.presentation.productlist
 
 import android.text.format.DateUtils
 import androidx.annotation.StringRes
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -16,6 +18,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconToggleButton
@@ -133,6 +136,15 @@ fun ProductListScreen(
         modifier = modifier,
         topBar = { TopAppBar(title = { Text(stringResource(R.string.product_list_title)) }) },
         snackbarHost = { SnackbarHost(snackbarHostState) },
+        // Shown in every content state, at the bottom end.
+        floatingActionButton = {
+            FloatingActionButton(onClick = onAddProductClick) {
+                Icon(
+                    painter = painterResource(R.drawable.ic_add),
+                    contentDescription = stringResource(R.string.product_list_add_cd),
+                )
+            }
+        },
     ) { innerPadding ->
         val bodyModifier = Modifier
             .fillMaxSize()
@@ -161,6 +173,7 @@ fun ProductListScreen(
                     products = state.products,
                     lastUpdated = state.lastUpdated,
                     onFavoriteClick = onFavoriteClick,
+                    onProductClick = onProductClick,
                 )
             }
         }
@@ -234,11 +247,16 @@ private fun ProductList(
     products: List<Product>,
     lastUpdated: Instant?,
     onFavoriteClick: (String) -> Unit,
+    onProductClick: (String) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     // Keyed by id with animateItem(), so a starred product visibly moves. The
     // list keeps its scroll position; it never scrolls to the moved row.
-    LazyColumn(modifier = modifier.fillMaxSize()) {
+    LazyColumn(
+        modifier = modifier.fillMaxSize(),
+        // Room for the FAB (56 dp + 16 dp margin + 16 dp), so the last row can scroll clear of it.
+        contentPadding = PaddingValues(bottom = FabClearance),
+    ) {
         if (lastUpdated != null) {
             item(key = "last_updated") {
                 LastUpdated(lastUpdated)
@@ -246,7 +264,11 @@ private fun ProductList(
         }
         items(products, key = { it.id }) { product ->
             Column(Modifier.animateItem()) {
-                ProductRow(product, onFavoriteClick = onFavoriteClick)
+                ProductRow(
+                    product,
+                    onFavoriteClick = onFavoriteClick,
+                    onProductClick = onProductClick,
+                )
                 HorizontalDivider()
             }
         }
@@ -272,15 +294,21 @@ private fun LastUpdated(lastUpdated: Instant, modifier: Modifier = Modifier) {
 private fun ProductRow(
     product: Product,
     onFavoriteClick: (String) -> Unit,
+    onProductClick: (String) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val locale = LocalConfiguration.current.locales[0]
     val name = displayName(product.name, stringResource(R.string.product_list_unnamed))
     val price = product.price?.let { formatPrice(it, locale) }
         ?: stringResource(R.string.product_list_price_missing)
+    // The whole row opens the edit form. The star is its own clickable, so its
+    // taps never reach the row, and TalkBack keeps it as a separate item.
     Row(
         modifier = modifier
             .fillMaxWidth()
+            .clickable(onClickLabel = stringResource(R.string.product_list_edit_action)) {
+                onProductClick(product.id)
+            }
             .padding(horizontal = 16.dp, vertical = 12.dp),
         horizontalArrangement = Arrangement.spacedBy(16.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -318,6 +346,8 @@ private fun ProductRow(
         }
     }
 }
+
+private val FabClearance = 88.dp
 
 private val previewProducts = listOf(
     Product(id = "4", name = "Apple iPhone 11, 64GB", price = BigDecimal("389.99"), isFavorite = true),

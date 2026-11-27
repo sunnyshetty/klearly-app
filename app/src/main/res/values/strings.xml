@@ -23,6 +23,8 @@
     <string name="product_list_loading_cd">Loading products</string>
     <string name="product_list_empty">No products yet</string>
     <string name="product_list_favorite_cd">Favorite %1$s</string>
+    <string name="product_list_add_cd">Add product</string>
+    <string name="product_list_edit_action">edit</string>
 
     <!-- Product form -->
     <string name="product_form_title_create">New product</string>
