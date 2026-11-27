@@ -2,8 +2,8 @@ package com.klearly.app.presentation.productlist
 
 import android.text.format.DateUtils
 import androidx.annotation.StringRes
-import androidx.compose.foundation.ExperimentalFoundationApi
-import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -22,25 +22,31 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconToggleButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.SwipeToDismissBox
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
+import androidx.compose.material3.rememberSwipeToDismissBoxState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
@@ -49,6 +55,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.klearly.app.R
 import com.klearly.app.domain.model.Product
 import com.klearly.app.presentation.common.DeleteConfirmationDialog
+import kotlinx.coroutines.launch
 import org.koin.androidx.compose.koinViewModel
 import java.math.BigDecimal
 import java.math.RoundingMode
@@ -311,7 +318,6 @@ private fun LastUpdated(lastUpdated: Instant, modifier: Modifier = Modifier) {
     )
 }
 
-@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun ProductRow(
     product: Product,
@@ -324,52 +330,96 @@ private fun ProductRow(
     val name = displayName(product.name, stringResource(R.string.product_list_unnamed))
     val price = product.price?.let { formatPrice(it, locale) }
         ?: stringResource(R.string.product_list_price_missing)
-    // A tap opens the edit form; a long-press requests delete. The star is its
-    // own clickable, so its taps never reach the row, and TalkBack keeps it as
-    // a separate item.
-    Row(
-        modifier = modifier
-            .fillMaxWidth()
-            .combinedClickable(
-                onClickLabel = stringResource(R.string.product_list_edit_action),
-                onClick = { onProductClick(product.id) },
-                onLongClickLabel = stringResource(R.string.product_list_delete_action),
-                onLongClick = { onDeleteRequest(product) },
-            )
-            .padding(horizontal = 16.dp, vertical = 12.dp),
-        horizontalArrangement = Arrangement.spacedBy(16.dp),
-        verticalAlignment = Alignment.CenterVertically,
+    val deleteActionLabel = stringResource(R.string.product_list_delete_action)
+    val coroutineScope = rememberCoroutineScope()
+    val dismissState = rememberSwipeToDismissBoxState()
+
+    // Swiping reveals the delete icon in the background; it always snaps back
+    // afterwards, so swiping alone never deletes anything. Only tapping the
+    // revealed icon requests delete. TalkBack users get the same action
+    // through a custom accessibility action on the row, since the gesture
+    // isn't discoverable without sight.
+    SwipeToDismissBox(
+        state = dismissState,
+        modifier = modifier,
+        enableDismissFromStartToEnd = false,
+        backgroundContent = {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(MaterialTheme.colorScheme.errorContainer),
+                contentAlignment = Alignment.CenterEnd,
+            ) {
+                IconButton(
+                    onClick = {
+                        onDeleteRequest(product)
+                        coroutineScope.launch { dismissState.reset() }
+                    },
+                    modifier = Modifier.padding(horizontal = 16.dp),
+                ) {
+                    Icon(
+                        painter = painterResource(R.drawable.ic_delete),
+                        contentDescription = deleteActionLabel,
+                        tint = MaterialTheme.colorScheme.onErrorContainer,
+                    )
+                }
+            }
+        },
+        onDismiss = { coroutineScope.launch { dismissState.reset() } },
     ) {
-        Text(
-            text = name,
-            style = MaterialTheme.typography.bodyLarge,
-            modifier = Modifier.weight(1f),
-        )
-        Text(
-            text = price,
-            style = MaterialTheme.typography.bodyLarge,
-            color = if (product.price == null) {
-                MaterialTheme.colorScheme.onSurfaceVariant
-            } else {
-                MaterialTheme.colorScheme.onSurface
-            },
-        )
-        // IconToggleButton gives toggle semantics (on/off for TalkBack) and a 48 dp touch target.
-        IconToggleButton(
-            checked = product.isFavorite,
-            onCheckedChange = { onFavoriteClick(product.id) },
+        // The star is its own clickable, so its taps never reach the row, and
+        // TalkBack keeps it as a separate item.
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .background(MaterialTheme.colorScheme.surface)
+                .clickable(
+                    onClickLabel = stringResource(R.string.product_list_edit_action),
+                    onClick = { onProductClick(product.id) },
+                )
+                .semantics {
+                    customActions = listOf(
+                        CustomAccessibilityAction(
+                            label = deleteActionLabel,
+                            action = { onDeleteRequest(product); true },
+                        ),
+                    )
+                }
+                .padding(horizontal = 16.dp, vertical = 12.dp),
+            horizontalArrangement = Arrangement.spacedBy(16.dp),
+            verticalAlignment = Alignment.CenterVertically,
         ) {
-            Icon(
-                painter = painterResource(
-                    if (product.isFavorite) R.drawable.ic_star else R.drawable.ic_star_border,
-                ),
-                contentDescription = stringResource(R.string.product_list_favorite_cd, name),
-                tint = if (product.isFavorite) {
-                    MaterialTheme.colorScheme.primary
-                } else {
+            Text(
+                text = name,
+                style = MaterialTheme.typography.bodyLarge,
+                modifier = Modifier.weight(1f),
+            )
+            Text(
+                text = price,
+                style = MaterialTheme.typography.bodyLarge,
+                color = if (product.price == null) {
                     MaterialTheme.colorScheme.onSurfaceVariant
+                } else {
+                    MaterialTheme.colorScheme.onSurface
                 },
             )
+            // IconToggleButton gives toggle semantics (on/off for TalkBack) and a 48 dp touch target.
+            IconToggleButton(
+                checked = product.isFavorite,
+                onCheckedChange = { onFavoriteClick(product.id) },
+            ) {
+                Icon(
+                    painter = painterResource(
+                        if (product.isFavorite) R.drawable.ic_star else R.drawable.ic_star_border,
+                    ),
+                    contentDescription = stringResource(R.string.product_list_favorite_cd, name),
+                    tint = if (product.isFavorite) {
+                        MaterialTheme.colorScheme.primary
+                    } else {
+                        MaterialTheme.colorScheme.onSurfaceVariant
+                    },
+                )
+            }
         }
     }
 }

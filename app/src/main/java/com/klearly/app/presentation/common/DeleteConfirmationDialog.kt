@@ -15,7 +15,8 @@ import com.klearly.app.R
 
 /**
  * Confirms an irreversible product delete before either entry point (the
- * list's long-press or the form's Delete action) fires the request. Both
+ * list's swipe-revealed delete icon or the form's Delete action) fires the
+ * request. Both
  * actions disable while [isDeleting], the confirm action shows a progress
  * indicator in place of its label, and [onDismiss] is not called while
  * [isDeleting] so a back press or outside tap can't abandon an in-flight
