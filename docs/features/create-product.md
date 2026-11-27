@@ -1,6 +1,6 @@
 # Create Product
 
-- **Status:** approved
+- **Status:** done
 - **Slug:** `create-product` (this file is `docs/features/create-product.md`)
 - **Request:** "* feature to create a new product
   * product form screen
@@ -17,15 +17,15 @@ This feature replaces the "New product" placeholder with a functional form. It a
 
 ## Acceptance criteria
 
-- **AC-1:** Given the "New product" form, when it opens, the "Save" button is visible but disabled.
-- **AC-2:** Given the "Name" field, when it is empty or only whitespace, a validation error "Name is required" is shown after the user interacts with it or tries to save.
-- **AC-3:** Given the "Price" field, when it is not a positive number or has more than two decimal places, a validation error "Enter a valid price (e.g. 12.99)" is shown.
-- **AC-4:** Given the form, when both fields are valid, the "Save" button becomes enabled.
-- **AC-5:** Given a valid form, when the user taps "Save", the screen shows a progress indicator, and fields are disabled to prevent duplicate edits.
-- **AC-6:** Given a successful save, when the API returns the new product, it is saved to the local database with `ProductSource.USER` and the app navigates back to the catalog.
-- **AC-7:** Given the catalog screen after a save, the new product is visible at the top (or after favorites), and its "user-created" status is respected (it won't be deleted by a catalog refresh).
-- **AC-8:** Given a network error or rate limit (429) during save, a snackbar with the error message is shown, the progress indicator disappears, and fields are re-enabled for correction.
-- **AC-9:** Given a partially filled form, when the device is rotated, the entered text and validation errors are preserved.
+- [x] **AC-1:** Given the "New product" form, when it opens, the "Save" button is visible but disabled.
+- [x] **AC-2:** Given the "Name" field, when it is empty or only whitespace, a validation error "Name is required" is shown after the user interacts with it or tries to save.
+- [x] **AC-3:** Given the "Price" field, when it is not a positive number or has more than two decimal places, a validation error "Enter a valid price (e.g. 12.99)" is shown.
+- [x] **AC-4:** Given the form, when both fields are valid, the "Save" button becomes enabled.
+- [x] **AC-5:** Given a valid form, when the user taps "Save", the screen shows a progress indicator, and fields are disabled to prevent duplicate edits.
+- [x] **AC-6:** Given a successful save, when the API returns the new product, it is saved to the local database with `ProductSource.USER` and the app navigates back to the catalog.
+- [x] **AC-7:** Given the catalog screen after a save, the new product is visible at the top (or after favorites), and its "user-created" status is respected (it won't be deleted by a catalog refresh).
+- [x] **AC-8:** Given a network error or rate limit (429) during save, a snackbar with the error message is shown, the progress indicator disappears, and fields are re-enabled for correction.
+- [x] **AC-9:** Given a partially filled form, when the device is rotated, the entered text and validation errors are preserved.
 
 ## Out of scope
 
