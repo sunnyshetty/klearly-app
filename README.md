@@ -313,3 +313,9 @@ README:**
   `SwipeToDismissBox`'s dismiss-and-snap-back behavior.
 - Queue a failed create/edit/delete for retry instead of just leaving it for
   the user to redo by hand, so a dropped connection doesn't lose the attempt.
+- Add a proper Material 3 theme (colors, typography, a launcher icon) instead
+  of the current default styling. Per-product branding isn't on this list:
+  the API has no brand/logo field, so it would mean guessing a brand from the
+  product name rather than handling real data.
+- Have the AI pipeline that built this app branch each change off `main`
+  instead of committing straight to it, for easier review before merging.
