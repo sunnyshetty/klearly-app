@@ -8,7 +8,8 @@ Dependencies point inward: `presentation → domain ← data`. Domain depends on
 nothing. Data and presentation never depend on each other.
 
 **Stack:** Retrofit 3 + OkHttp 5 + kotlinx.serialization for networking, Room
-(KSP) for local storage, Koin for DI, Navigation Compose with type-safe routes.
+(KSP) for local storage, Koin for DI, Navigation 3 (`@Serializable` `NavKey`s,
+an app-owned back stack, `NavDisplay`).
 
 **Folder structure:**
 
@@ -30,7 +31,7 @@ com.klearly.app
 │   └── fake/                fake repositories for building the UI without requests
 └── presentation/
     ├── App.kt
-    ├── navigation/          routes and NavHost
+    ├── navigation/          NavKeys, back-stack helpers and NavDisplay
     ├── theme/
     ├── common/              shared UI pieces, UiText, ProductError → @StringRes
     └── <feature>/           one package per screen: Screen, ViewModel, UiState
