@@ -6,7 +6,9 @@ import com.klearly.app.data.remote.dto.ProductDto
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.math.BigDecimal
 
@@ -172,5 +174,30 @@ class ProductMapperTest {
         )
 
         assertEquals(BigDecimal("389.99"), entity.toDomain().price)
+    }
+
+    @Test
+    fun `entity maps to a non favorite by default`() {
+        assertFalse(dto(dataJson = null).toEntity(0).toDomain().isFavorite)
+    }
+
+    @Test
+    fun `favorite flag passes through and keeps the other fields`() {
+        val entity = ProductEntity(
+            id = "7",
+            name = "Item",
+            price = "1849.99",
+            dataJson = null,
+            source = ProductSource.BUILT_IN,
+            position = 6,
+        )
+
+        val product = entity.toDomain(isFavorite = true)
+
+        assertTrue(product.isFavorite)
+        assertEquals(entity.toDomain().copy(isFavorite = true), product)
+        assertEquals("7", product.id)
+        assertEquals("Item", product.name)
+        assertEquals(BigDecimal("1849.99"), product.price)
     }
 }

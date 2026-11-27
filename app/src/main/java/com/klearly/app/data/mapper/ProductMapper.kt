@@ -22,10 +22,11 @@ fun ProductDto.toEntity(position: Int): ProductEntity = ProductEntity(
     position = position,
 )
 
-fun ProductEntity.toDomain(): Product = Product(
+fun ProductEntity.toDomain(isFavorite: Boolean = false): Product = Product(
     id = id,
     name = name,
     price = price?.toBigDecimalOrNull(),
+    isFavorite = isFavorite,
 )
 
 /**

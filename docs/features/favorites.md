@@ -1,6 +1,6 @@
 # Favorites
 
-- **Status:** approved
+- **Status:** in progress
 - **Slug:** `favorites` (this file is `docs/features/favorites.md`)
 - **Request:** "For each item make a star button to mark it as a favorite.
   * Favorited products appear at the top of the list.
