@@ -391,4 +391,159 @@ class ProductListViewModelTest {
         // Only the startup check from init.
         assertEquals(1, repository.refreshIfStaleCalls)
     }
+
+    // Delete Product (docs/features/delete-product.md)
+
+    // AC-1
+    @Test
+    fun `onDeleteRequest sets pendingDeleteProduct`() = runTest {
+        val repository = FakeProductRepository(products = stored, lastUpdated = storedAt)
+        val viewModel = ProductListViewModel(repository)
+
+        viewModel.uiState.test {
+            advanceUntilIdle()
+            expectMostRecentItem()
+
+            viewModel.onDeleteRequest(stored[0])
+            advanceUntilIdle()
+            val state = expectMostRecentItem()
+            assertEquals(stored[0], state.pendingDeleteProduct)
+            assertFalse(state.isDeleting)
+            assertEquals(0, repository.deleteProductCalls)
+        }
+    }
+
+    // AC-2
+    @Test
+    fun `onDeleteDismiss clears pendingDeleteProduct without calling the repository`() = runTest {
+        val repository = FakeProductRepository(products = stored, lastUpdated = storedAt)
+        val viewModel = ProductListViewModel(repository)
+
+        viewModel.uiState.test {
+            advanceUntilIdle()
+            expectMostRecentItem()
+
+            viewModel.onDeleteRequest(stored[0])
+            advanceUntilIdle()
+            expectMostRecentItem()
+
+            viewModel.onDeleteDismiss()
+            advanceUntilIdle()
+            val state = expectMostRecentItem()
+            assertNull(state.pendingDeleteProduct)
+        }
+        assertEquals(0, repository.deleteProductCalls)
+    }
+
+    // AC-3, AC-4: a successful delete clears the dialog; the row removal comes
+    // from observeProducts(), already reflected in FakeProductRepository.
+    @Test
+    fun `onDeleteConfirm deletes the pending product and clears the dialog on success`() = runTest {
+        val repository = FakeProductRepository(products = stored, lastUpdated = storedAt)
+        val viewModel = ProductListViewModel(repository)
+
+        viewModel.uiState.test {
+            advanceUntilIdle()
+            expectMostRecentItem()
+
+            val gate = CompletableDeferred<DataResult<Unit>>()
+            repository.deleteProductGate = gate
+            viewModel.onDeleteRequest(stored[0])
+            advanceUntilIdle()
+            expectMostRecentItem()
+
+            viewModel.onDeleteConfirm()
+            advanceUntilIdle()
+            val deleting = expectMostRecentItem()
+            assertTrue(deleting.isDeleting)
+            assertEquals(stored[0], deleting.pendingDeleteProduct)
+
+            gate.complete(DataResult.Success(Unit))
+            advanceUntilIdle()
+            val done = expectMostRecentItem()
+            assertFalse(done.isDeleting)
+            assertNull(done.pendingDeleteProduct)
+            assertEquals(stored.drop(1), done.products)
+        }
+        assertEquals(1, repository.deleteProductCalls)
+        assertEquals(stored[0].id, repository.lastDeleteProductId)
+    }
+
+    // AC-10: a second confirm tap while the first is in flight makes no second call.
+    @Test
+    fun `onDeleteConfirm ignores a second call while deleting`() = runTest {
+        val repository = FakeProductRepository(products = stored, lastUpdated = storedAt)
+        val viewModel = ProductListViewModel(repository)
+
+        viewModel.uiState.test {
+            advanceUntilIdle()
+            expectMostRecentItem()
+
+            val gate = CompletableDeferred<DataResult<Unit>>()
+            repository.deleteProductGate = gate
+            viewModel.onDeleteRequest(stored[0])
+            advanceUntilIdle()
+
+            viewModel.onDeleteConfirm()
+            advanceUntilIdle()
+            assertTrue(expectMostRecentItem().isDeleting)
+
+            viewModel.onDeleteConfirm()
+            advanceUntilIdle()
+            assertEquals(1, repository.deleteProductCalls)
+
+            gate.complete(DataResult.Success(Unit))
+            advanceUntilIdle()
+            cancelAndIgnoreRemainingEvents()
+        }
+        assertEquals(1, repository.deleteProductCalls)
+    }
+
+    // AC-9
+    @Test
+    fun `failed delete shows error_network and leaves isRefreshing untouched`() =
+        assertDeleteFailureShows(ProductError.Network, R.string.error_network)
+
+    @Test
+    fun `failed delete shows error_rate_limited`() =
+        assertDeleteFailureShows(ProductError.RateLimited, R.string.error_rate_limited)
+
+    @Test
+    fun `failed delete shows error_item_read_only`() =
+        assertDeleteFailureShows(ProductError.ReadOnly, R.string.error_item_read_only)
+
+    @Test
+    fun `failed delete shows error_not_found`() =
+        assertDeleteFailureShows(ProductError.NotFound, R.string.error_not_found)
+
+    @Test
+    fun `failed delete shows error_unknown`() =
+        assertDeleteFailureShows(ProductError.Unknown, R.string.error_unknown)
+
+    private fun assertDeleteFailureShows(error: ProductError, message: Int) = runTest {
+        val repository = FakeProductRepository(products = stored, lastUpdated = storedAt).apply {
+            deleteProductResult = DataResult.Failure(error)
+        }
+        val viewModel = ProductListViewModel(repository)
+
+        viewModel.uiState.test {
+            advanceUntilIdle()
+            expectMostRecentItem()
+
+            viewModel.onDeleteRequest(stored[0])
+            advanceUntilIdle()
+            expectMostRecentItem()
+
+            viewModel.onDeleteConfirm()
+            advanceUntilIdle()
+
+            val failed = expectMostRecentItem()
+            assertFalse(failed.isDeleting)
+            assertNull(failed.pendingDeleteProduct)
+            assertEquals(message, failed.errorMessage)
+            assertEquals(stored, failed.products)
+            assertFalse(failed.isRefreshing)
+        }
+        assertEquals(1, repository.deleteProductCalls)
+    }
 }

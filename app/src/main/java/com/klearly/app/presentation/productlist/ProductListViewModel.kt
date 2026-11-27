@@ -4,6 +4,7 @@ import androidx.annotation.StringRes
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.klearly.app.domain.error.DataResult
+import com.klearly.app.domain.model.Product
 import com.klearly.app.domain.repository.ProductRepository
 import com.klearly.app.presentation.common.messageRes
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -28,18 +29,24 @@ class ProductListViewModel(
     )
 
     private val refreshState = MutableStateFlow(RefreshState())
+    private val pendingDelete = MutableStateFlow<Product?>(null)
+    private val isDeletingState = MutableStateFlow(false)
 
     val uiState: StateFlow<ProductListUiState> = combine(
         repository.observeProducts(),
         repository.observeLastUpdated(),
         refreshState,
-    ) { products, lastUpdated, refresh ->
+        pendingDelete,
+        isDeletingState,
+    ) { products, lastUpdated, refresh, pending, isDeleting ->
         ProductListUiState(
             products = products,
             isLoading = false,
             isRefreshing = refresh.isRefreshing,
             lastUpdated = lastUpdated,
             errorMessage = refresh.errorMessage,
+            pendingDeleteProduct = pending,
+            isDeleting = isDeleting,
         )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), ProductListUiState())
 
@@ -63,6 +70,39 @@ class ProductListViewModel(
 
     fun onErrorShown() {
         refreshState.update { it.copy(errorMessage = null) }
+    }
+
+    /** Shows the confirmation dialog for [product] (long-press on its row). */
+    fun onDeleteRequest(product: Product) {
+        pendingDelete.value = product
+    }
+
+    /**
+     * Dismissed by Cancel or an outside tap/back press. The dialog itself
+     * disables dismiss while deleting, so this is never reached in flight.
+     */
+    fun onDeleteDismiss() {
+        pendingDelete.value = null
+    }
+
+    /** Confirms the pending delete, guarded against a second confirm tap (AC-10). */
+    fun onDeleteConfirm() {
+        val product = pendingDelete.value ?: return
+        if (isDeletingState.value) return
+        isDeletingState.value = true
+        viewModelScope.launch {
+            when (val result = repository.deleteProduct(product.id)) {
+                is DataResult.Success -> {
+                    isDeletingState.value = false
+                    pendingDelete.value = null
+                }
+                is DataResult.Failure -> {
+                    isDeletingState.value = false
+                    pendingDelete.value = null
+                    refreshState.update { it.copy(errorMessage = result.error.messageRes()) }
+                }
+            }
+        }
     }
 
     /** Starts [action] unless a refresh is already running. */

@@ -11,4 +11,6 @@ data class ProductListUiState(
     val isRefreshing: Boolean = false,
     val lastUpdated: Instant? = null,
     @StringRes val errorMessage: Int? = null,  // shown once, then cleared
+    val pendingDeleteProduct: Product? = null, // drives the confirmation dialog
+    val isDeleting: Boolean = false,
 )

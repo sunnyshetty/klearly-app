@@ -2,7 +2,8 @@ package com.klearly.app.presentation.productlist
 
 import android.text.format.DateUtils
 import androidx.annotation.StringRes
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -47,6 +48,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.klearly.app.R
 import com.klearly.app.domain.model.Product
+import com.klearly.app.presentation.common.DeleteConfirmationDialog
 import org.koin.androidx.compose.koinViewModel
 import java.math.BigDecimal
 import java.math.RoundingMode
@@ -72,6 +74,9 @@ fun ProductListRoute(
         onFavoriteClick = viewModel::onFavoriteClick,
         onAddProductClick = onAddProductClick,
         onProductClick = onProductClick,
+        onDeleteRequest = viewModel::onDeleteRequest,
+        onDeleteConfirm = viewModel::onDeleteConfirm,
+        onDeleteDismiss = viewModel::onDeleteDismiss,
     )
 }
 
@@ -118,6 +123,9 @@ fun ProductListScreen(
     onFavoriteClick: (String) -> Unit,
     onAddProductClick: () -> Unit,
     onProductClick: (String) -> Unit,
+    onDeleteRequest: (Product) -> Unit,
+    onDeleteConfirm: () -> Unit,
+    onDeleteDismiss: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val snackbarHostState = remember { SnackbarHostState() }
@@ -130,6 +138,16 @@ fun ProductListScreen(
             snackbarHostState.showSnackbar(snackbarText)
             currentOnErrorShown()
         }
+    }
+
+    val pendingDelete = state.pendingDeleteProduct
+    if (pendingDelete != null) {
+        DeleteConfirmationDialog(
+            productName = displayName(pendingDelete.name, stringResource(R.string.product_list_unnamed)),
+            isDeleting = state.isDeleting,
+            onConfirm = onDeleteConfirm,
+            onDismiss = onDeleteDismiss,
+        )
     }
 
     Scaffold(
@@ -174,6 +192,7 @@ fun ProductListScreen(
                     lastUpdated = state.lastUpdated,
                     onFavoriteClick = onFavoriteClick,
                     onProductClick = onProductClick,
+                    onDeleteRequest = onDeleteRequest,
                 )
             }
         }
@@ -248,6 +267,7 @@ private fun ProductList(
     lastUpdated: Instant?,
     onFavoriteClick: (String) -> Unit,
     onProductClick: (String) -> Unit,
+    onDeleteRequest: (Product) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     // Keyed by id with animateItem(), so a starred product visibly moves. The
@@ -268,6 +288,7 @@ private fun ProductList(
                     product,
                     onFavoriteClick = onFavoriteClick,
                     onProductClick = onProductClick,
+                    onDeleteRequest = onDeleteRequest,
                 )
                 HorizontalDivider()
             }
@@ -290,25 +311,31 @@ private fun LastUpdated(lastUpdated: Instant, modifier: Modifier = Modifier) {
     )
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun ProductRow(
     product: Product,
     onFavoriteClick: (String) -> Unit,
     onProductClick: (String) -> Unit,
+    onDeleteRequest: (Product) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val locale = LocalConfiguration.current.locales[0]
     val name = displayName(product.name, stringResource(R.string.product_list_unnamed))
     val price = product.price?.let { formatPrice(it, locale) }
         ?: stringResource(R.string.product_list_price_missing)
-    // The whole row opens the edit form. The star is its own clickable, so its
-    // taps never reach the row, and TalkBack keeps it as a separate item.
+    // A tap opens the edit form; a long-press requests delete. The star is its
+    // own clickable, so its taps never reach the row, and TalkBack keeps it as
+    // a separate item.
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .clickable(onClickLabel = stringResource(R.string.product_list_edit_action)) {
-                onProductClick(product.id)
-            }
+            .combinedClickable(
+                onClickLabel = stringResource(R.string.product_list_edit_action),
+                onClick = { onProductClick(product.id) },
+                onLongClickLabel = stringResource(R.string.product_list_delete_action),
+                onLongClick = { onDeleteRequest(product) },
+            )
             .padding(horizontal = 16.dp, vertical = 12.dp),
         horizontalArrangement = Arrangement.spacedBy(16.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -372,6 +399,9 @@ private fun ProductListContentPreview() {
             onFavoriteClick = {},
             onAddProductClick = {},
             onProductClick = {},
+            onDeleteRequest = {},
+            onDeleteConfirm = {},
+            onDeleteDismiss = {},
         )
     }
 }
@@ -388,6 +418,9 @@ private fun ProductListLoadingPreview() {
             onFavoriteClick = {},
             onAddProductClick = {},
             onProductClick = {},
+            onDeleteRequest = {},
+            onDeleteConfirm = {},
+            onDeleteDismiss = {},
         )
     }
 }
@@ -407,6 +440,9 @@ private fun ProductListEmptyWithErrorPreview() {
             onFavoriteClick = {},
             onAddProductClick = {},
             onProductClick = {},
+            onDeleteRequest = {},
+            onDeleteConfirm = {},
+            onDeleteDismiss = {},
         )
     }
 }
@@ -428,6 +464,33 @@ private fun ProductListRefreshingPreview() {
             onFavoriteClick = {},
             onAddProductClick = {},
             onProductClick = {},
+            onDeleteRequest = {},
+            onDeleteConfirm = {},
+            onDeleteDismiss = {},
+        )
+    }
+}
+
+@Preview(showBackground = true)
+@Composable
+private fun ProductListDeleteConfirmationPreview() {
+    MaterialTheme {
+        ProductListScreen(
+            state = ProductListUiState(
+                products = previewProducts,
+                isLoading = false,
+                lastUpdated = Clock.System.now() - 5.minutes,
+                pendingDeleteProduct = previewProducts.first(),
+            ),
+            onRefresh = {},
+            onRetry = {},
+            onErrorShown = {},
+            onFavoriteClick = {},
+            onAddProductClick = {},
+            onProductClick = {},
+            onDeleteRequest = {},
+            onDeleteConfirm = {},
+            onDeleteDismiss = {},
         )
     }
 }
@@ -444,6 +507,9 @@ private fun ProductListEmptyPreview() {
             onFavoriteClick = {},
             onAddProductClick = {},
             onProductClick = {},
+            onDeleteRequest = {},
+            onDeleteConfirm = {},
+            onDeleteDismiss = {},
         )
     }
 }

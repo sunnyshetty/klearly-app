@@ -31,6 +31,7 @@
     <string name="product_list_favorite_cd">Favorite %1$s</string>
     <string name="product_list_add_cd">Add product</string>
     <string name="product_list_edit_action">edit</string>
+    <string name="product_list_delete_action">Delete</string>
 
     <!-- Product form -->
     <string name="product_form_title_create">New product</string>
