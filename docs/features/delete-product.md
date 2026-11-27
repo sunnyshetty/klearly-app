@@ -437,9 +437,13 @@ On an emulator or device, App Inspection → Network Inspector open.
    `CatalogDao.deleteProductById`/`deleteProductAndFavorite`,
    `ProductRepository.deleteProduct`, its implementation in
    `OfflineFirstProductRepository`. `OfflineFirstProductRepositoryTest` cases
-   for success (including favorite cleanup) and every failure code. Nothing
-   in presentation is touched yet; the app behaves exactly as before. Covers
-   the data-layer half of AC-4, AC-8, AC-9.
+   for success (including favorite cleanup) and every failure code. Also
+   `presentation/productlist/FakeProductRepository.deleteProduct`: adding a
+   method to `ProductRepository` requires every implementer, including this
+   test fake, to implement it for the project to compile, even though the
+   fake isn't exercised by any ViewModel until step 3. Nothing in
+   presentation behaviour is touched yet; the app behaves exactly as before.
+   Covers the data-layer half of AC-4, AC-8, AC-9.
 2. **Add the shared delete confirmation dialog** (`feat`):
    `presentation/common/DeleteConfirmationDialog.kt` and its strings
    (`common_cancel`, `common_delete`, `product_delete_dialog_title`,
@@ -447,7 +451,6 @@ On an emulator or device, App Inspection → Network Inspector open.
    builds, has a preview, and `scripts/verify.sh` passes. No behaviour
    change.
 3. **Wire delete into the product list** (`feat`):
-   `presentation/productlist/FakeProductRepository.deleteProduct`,
    `ProductListUiState` (`pendingDeleteProduct`, `isDeleting`),
    `ProductListViewModel` (`onDeleteRequest`/`onDeleteConfirm`/
    `onDeleteDismiss`, reusing `refreshState.errorMessage`),
