@@ -7,6 +7,8 @@
     <string name="common_retry">Retry</string>
     <string name="common_refresh">Refresh</string>
     <string name="common_navigate_up_cd">Navigate up</string>
+    <string name="common_cancel">Cancel</string>
+    <string name="common_delete">Delete</string>
 
     <!-- Errors -->
     <string name="error_network">Can\'t reach the server. Check your connection and try again.</string>
@@ -14,6 +16,10 @@
     <string name="error_unknown">Something went wrong. Try again later.</string>
     <string name="error_not_found">This product doesn\'t exist anymore.</string>
     <string name="error_item_read_only">This product can\'t be changed.</string>
+
+    <!-- Product delete (shared dialog) -->
+    <string name="product_delete_dialog_title">Delete product?</string>
+    <string name="product_delete_dialog_message">This removes “%1$s”. This can\'t be undone.</string>
 
     <!-- Product list -->
     <string name="product_list_title">Products</string>
