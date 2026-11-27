@@ -239,10 +239,18 @@ currently `MainActivity` plus a placeholder `presentation/App.kt`.
     (`errorMessage`) with a Retry button when `products` is empty,
     `isLoading` and `isRefreshing` are false, and `errorMessage` is not
     null.
+  - Empty state: when `products` is empty, `isLoading` and `isRefreshing`
+    are false, and `errorMessage` is null, the screen shows
+    `product_list_empty` ("No products yet") and a `common_refresh` button
+    that calls `onRefresh` (the same refresh as pull-to-refresh and Retry,
+    ignored while one runs). It sits inside the `PullToRefreshBox`, so
+    pulling works too.
+  - Order of precedence: Loading, then full-screen error, then empty, then
+    the list.
   - `onErrorShown()` is called only after the snackbar has been shown (when
     products are stored), never for the full-screen error, or the Retry
     screen would be cleared.
-  - `@Preview`s for content, loading, empty-with-error and refreshing, using
+  - `@Preview`s for content, loading, empty-with-error, refreshing and empty, using
     sample `Product` values.
 - `presentation/App.kt`: shows `ProductListRoute()` instead of the
   placeholder text.
@@ -308,6 +316,7 @@ Added to `app/src/main/res/values/strings.xml`, grouped by screen:
 ```xml
 <!-- Common -->
 <string name="common_retry">Retry</string>
+<string name="common_refresh">Refresh</string>
 
 <!-- Errors -->
 <string name="error_network">Can\'t reach the server. Check your connection and try again.</string>
@@ -322,6 +331,7 @@ Added to `app/src/main/res/values/strings.xml`, grouped by screen:
 <string name="product_list_price_missing">No price</string>
 <string name="product_list_unnamed">Unnamed product</string>
 <string name="product_list_loading_cd">Loading products</string>
+<string name="product_list_empty">No products yet</string>
 ```
 
 `product_list_last_updated` gets a relative time ("5 minutes ago") from
@@ -373,6 +383,10 @@ Added to `app/src/main/res/values/strings.xml`, grouped by screen:
       (AC-6, AC-8, AC-9), and `onErrorShown` clears it
     - an empty store with a failure shows the retry state, and `onRetry`
       calls `refresh` (AC-7)
+  - `presentation/productlist/ProductListScreenTest`: the `content()`
+    helper returns `Empty` when `products` is empty, `isLoading` and
+    `isRefreshing` are false, and `errorMessage` is null. Loading and the
+    full-screen error still take priority over `Empty`.
 - **DI:** `di/KoinModulesTest`: Koin `verify()` on the four modules.
 
 ## Manual check
