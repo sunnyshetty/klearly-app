@@ -7,6 +7,7 @@ import com.klearly.app.domain.error.DataResult
 import com.klearly.app.domain.error.ProductError
 import com.klearly.app.domain.model.Product
 import com.klearly.app.presentation.productlist.FakeProductRepository
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
@@ -291,5 +292,148 @@ class ProductFormViewModelTest {
             assertTrue(failureState.isSaveEnabled)
             assertEquals("New name", failureState.name)
         }
+    }
+
+    // Delete Product (docs/features/delete-product.md)
+
+    // AC-5
+    @Test
+    fun `onDeleteClick shows the confirmation dialog`() = runTest {
+        val product = Product("1", "Headset", BigDecimal("89.90"))
+        repository = FakeProductRepository(products = listOf(product))
+        viewModel = ProductFormViewModel(ProductFormMode.Edit("1"), repository, SavedStateHandle())
+
+        viewModel.uiState.test {
+            awaitItem() // pre-filled
+
+            viewModel.onDeleteClick()
+            val state = awaitItem()
+            assertTrue(state.showDeleteConfirmation)
+            assertEquals(0, repository.deleteProductCalls)
+        }
+    }
+
+    // AC-6
+    @Test
+    fun `onDeleteDismiss clears the dialog without calling the repository or changing fields`() = runTest {
+        val product = Product("1", "Headset", BigDecimal("89.90"))
+        repository = FakeProductRepository(products = listOf(product))
+        viewModel = ProductFormViewModel(ProductFormMode.Edit("1"), repository, SavedStateHandle())
+
+        viewModel.uiState.test {
+            awaitItem() // pre-filled
+
+            viewModel.onDeleteClick()
+            awaitItem()
+            viewModel.onNameChange("Edited name")
+            awaitItem()
+
+            viewModel.onDeleteDismiss()
+            val state = awaitItem()
+            assertFalse(state.showDeleteConfirmation)
+            assertEquals("Edited name", state.name)
+            assertEquals("89.90", state.price)
+        }
+        assertEquals(0, repository.deleteProductCalls)
+    }
+
+    // AC-7, AC-8: a successful delete closes the dialog and sets success, reusing
+    // the Save-success navigation path.
+    @Test
+    fun `onDeleteConfirm success deletes the product and sets success`() = runTest {
+        val product = Product("1", "Headset", BigDecimal("89.90"))
+        repository = FakeProductRepository(products = listOf(product))
+        viewModel = ProductFormViewModel(ProductFormMode.Edit("1"), repository, SavedStateHandle())
+
+        viewModel.uiState.test {
+            awaitItem() // pre-filled
+            viewModel.onDeleteClick()
+            awaitItem()
+
+            viewModel.onDeleteConfirm()
+            assertTrue(awaitItem().isDeleting)
+
+            val successState = awaitItem()
+            assertFalse(successState.isDeleting)
+            assertFalse(successState.showDeleteConfirmation)
+            assertTrue(successState.success)
+        }
+        assertEquals(1, repository.deleteProductCalls)
+        assertEquals("1", repository.lastDeleteProductId)
+    }
+
+    // AC-10: a second confirm tap while the first is in flight makes no second call.
+    @Test
+    fun `onDeleteConfirm ignores a second call while deleting`() = runTest {
+        val product = Product("1", "Headset", BigDecimal("89.90"))
+        repository = FakeProductRepository(products = listOf(product))
+        viewModel = ProductFormViewModel(ProductFormMode.Edit("1"), repository, SavedStateHandle())
+        val gate = CompletableDeferred<DataResult<Unit>>()
+        repository.deleteProductGate = gate
+
+        viewModel.uiState.test {
+            awaitItem() // pre-filled
+            viewModel.onDeleteClick()
+            awaitItem()
+
+            viewModel.onDeleteConfirm()
+            assertTrue(awaitItem().isDeleting)
+
+            viewModel.onDeleteConfirm()
+            assertEquals(1, repository.deleteProductCalls)
+
+            gate.complete(DataResult.Success(Unit))
+            val done = awaitItem()
+            assertFalse(done.isDeleting)
+            assertTrue(done.success)
+        }
+        assertEquals(1, repository.deleteProductCalls)
+    }
+
+    // AC-9
+    @Test
+    fun `onDeleteConfirm network failure shows error_network and leaves fields unchanged`() =
+        assertDeleteFailureShows(ProductError.Network, R.string.error_network)
+
+    @Test
+    fun `onDeleteConfirm rate limit shows error_rate_limited and leaves fields unchanged`() =
+        assertDeleteFailureShows(ProductError.RateLimited, R.string.error_rate_limited)
+
+    @Test
+    fun `onDeleteConfirm read-only shows error_item_read_only and leaves fields unchanged`() =
+        assertDeleteFailureShows(ProductError.ReadOnly, R.string.error_item_read_only)
+
+    @Test
+    fun `onDeleteConfirm not found shows error_not_found and leaves fields unchanged`() =
+        assertDeleteFailureShows(ProductError.NotFound, R.string.error_not_found)
+
+    @Test
+    fun `onDeleteConfirm unknown failure shows error_unknown and leaves fields unchanged`() =
+        assertDeleteFailureShows(ProductError.Unknown, R.string.error_unknown)
+
+    private fun assertDeleteFailureShows(error: ProductError, message: Int) = runTest {
+        val product = Product("1", "Headset", BigDecimal("89.90"))
+        repository = FakeProductRepository(products = listOf(product)).apply {
+            deleteProductResult = DataResult.Failure(error)
+        }
+        viewModel = ProductFormViewModel(ProductFormMode.Edit("1"), repository, SavedStateHandle())
+
+        viewModel.uiState.test {
+            awaitItem() // pre-filled
+            viewModel.onDeleteClick()
+            awaitItem()
+
+            viewModel.onDeleteConfirm()
+            assertTrue(awaitItem().isDeleting)
+
+            val failed = awaitItem()
+            assertFalse(failed.isDeleting)
+            assertFalse(failed.showDeleteConfirmation)
+            assertEquals(message, failed.generalError)
+            assertEquals("Headset", failed.name)
+            assertEquals("89.90", failed.price)
+            assertFalse(failed.success)
+        }
+        assertEquals(1, repository.deleteProductCalls)
     }
 }

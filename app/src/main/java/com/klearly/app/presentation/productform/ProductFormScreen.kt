@@ -32,6 +32,7 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.klearly.app.R
+import com.klearly.app.presentation.common.DeleteConfirmationDialog
 import org.koin.androidx.compose.koinViewModel
 import org.koin.core.parameter.parametersOf
 
@@ -61,6 +62,9 @@ fun ProductFormRoute(
         onPriceChange = viewModel::onPriceChange,
         onSave = viewModel::onSave,
         onBack = onBack,
+        onDeleteClick = viewModel::onDeleteClick,
+        onDeleteConfirm = viewModel::onDeleteConfirm,
+        onDeleteDismiss = viewModel::onDeleteDismiss,
         modifier = modifier,
     )
 }
@@ -78,6 +82,9 @@ fun ProductFormScreen(
     onPriceChange: (String) -> Unit,
     onSave: () -> Unit,
     onBack: () -> Unit,
+    onDeleteClick: () -> Unit,
+    onDeleteConfirm: () -> Unit,
+    onDeleteDismiss: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val snackbarHostState = remember { SnackbarHostState() }
@@ -90,6 +97,15 @@ fun ProductFormScreen(
         }
     }
 
+    if (uiState.showDeleteConfirmation) {
+        DeleteConfirmationDialog(
+            productName = uiState.name,
+            isDeleting = uiState.isDeleting,
+            onConfirm = onDeleteConfirm,
+            onDismiss = onDeleteDismiss,
+        )
+    }
+
     Scaffold(
         modifier = modifier,
         snackbarHost = { SnackbarHost(snackbarHostState) },
@@ -97,7 +113,7 @@ fun ProductFormScreen(
             TopAppBar(
                 title = { Text(stringResource(mode.titleRes())) },
                 navigationIcon = {
-                    IconButton(onClick = onBack, enabled = !uiState.isSaving) {
+                    IconButton(onClick = onBack, enabled = !uiState.isSaving && !uiState.isDeleting) {
                         Icon(
                             painter = painterResource(R.drawable.ic_arrow_back),
                             contentDescription = stringResource(R.string.common_navigate_up_cd),
@@ -105,12 +121,22 @@ fun ProductFormScreen(
                     }
                 },
                 actions = {
-                    if (uiState.isSaving) {
+                    if (uiState.isSaving || uiState.isDeleting) {
                         CircularProgressIndicator(
                             modifier = Modifier.padding(horizontal = 16.dp),
                             strokeWidth = 2.dp,
                         )
                     } else {
+                        // No Delete action for Create (nothing to delete yet) or
+                        // for an edit whose product is already gone.
+                        if (mode is ProductFormMode.Edit && !uiState.notFound) {
+                            IconButton(onClick = onDeleteClick) {
+                                Icon(
+                                    painter = painterResource(R.drawable.ic_delete),
+                                    contentDescription = stringResource(R.string.product_form_delete_cd),
+                                )
+                            }
+                        }
                         TextButton(
                             onClick = onSave,
                             enabled = uiState.isSaveEnabled && !uiState.notFound,
@@ -141,7 +167,7 @@ fun ProductFormScreen(
                 isError = uiState.nameError != null,
                 supportingText = uiState.nameError?.let { { Text(stringResource(it)) } },
                 singleLine = true,
-                enabled = !uiState.isSaving && !uiState.notFound,
+                enabled = !uiState.isSaving && !uiState.isDeleting && !uiState.notFound,
             )
 
             Spacer(modifier = Modifier.height(16.dp))
@@ -155,7 +181,7 @@ fun ProductFormScreen(
                 supportingText = uiState.priceError?.let { { Text(stringResource(it)) } },
                 singleLine = true,
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                enabled = !uiState.isSaving && !uiState.notFound,
+                enabled = !uiState.isSaving && !uiState.isDeleting && !uiState.notFound,
             )
         }
     }
@@ -172,6 +198,9 @@ private fun ProductFormCreatePreview() {
             onPriceChange = {},
             onSave = {},
             onBack = {},
+            onDeleteClick = {},
+            onDeleteConfirm = {},
+            onDeleteDismiss = {},
         )
     }
 }
@@ -192,6 +221,9 @@ private fun ProductFormErrorPreview() {
             onPriceChange = {},
             onSave = {},
             onBack = {},
+            onDeleteClick = {},
+            onDeleteConfirm = {},
+            onDeleteDismiss = {},
         )
     }
 }
@@ -207,6 +239,32 @@ private fun ProductFormEditPreview() {
             onPriceChange = {},
             onSave = {},
             onBack = {},
+            onDeleteClick = {},
+            onDeleteConfirm = {},
+            onDeleteDismiss = {},
+        )
+    }
+}
+
+@Preview(showBackground = true)
+@Composable
+private fun ProductFormDeleteConfirmationPreview() {
+    MaterialTheme {
+        ProductFormScreen(
+            mode = ProductFormMode.Edit("1"),
+            uiState = ProductFormUiState(
+                name = "Headset",
+                price = "89.99",
+                isSaveEnabled = true,
+                showDeleteConfirmation = true,
+            ),
+            onNameChange = {},
+            onPriceChange = {},
+            onSave = {},
+            onBack = {},
+            onDeleteClick = {},
+            onDeleteConfirm = {},
+            onDeleteDismiss = {},
         )
     }
 }
@@ -225,6 +283,9 @@ private fun ProductFormNotFoundPreview() {
             onPriceChange = {},
             onSave = {},
             onBack = {},
+            onDeleteClick = {},
+            onDeleteConfirm = {},
+            onDeleteDismiss = {},
         )
     }
 }

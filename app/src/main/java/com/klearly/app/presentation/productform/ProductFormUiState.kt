@@ -12,4 +12,6 @@ data class ProductFormUiState(
     val success: Boolean = false,
     @StringRes val generalError: Int? = null,
     val notFound: Boolean = false,
+    val isDeleting: Boolean = false,
+    val showDeleteConfirmation: Boolean = false,
 )

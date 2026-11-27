@@ -43,6 +43,12 @@ class ProductFormViewModel(
     private val success = MutableStateFlow(false)
     private val generalError = MutableStateFlow<Int?>(null)
 
+    // Plain in-memory state, like isSaving/success: a process death while the
+    // dialog is open closes it, same as a process death mid-save already
+    // drops isSaving/generalError today.
+    private val isDeleting = MutableStateFlow(false)
+    private val showDeleteConfirmation = MutableStateFlow(false)
+
     // Persisted in savedStateHandle, like KEY_PREFILLED: if the process is
     // killed and restored after a not-found pre-fill, KEY_PREFILLED blocks a
     // second getProduct lookup, so notFound must survive on its own or it
@@ -58,11 +64,24 @@ class ProductFormViewModel(
         SaveState(isSaving, success, generalError, notFound)
     }
 
+    private data class DeleteState(
+        val isDeleting: Boolean = false,
+        val showDeleteConfirmation: Boolean = false,
+    )
+
+    private val deleteState = combine(
+        isDeleting,
+        showDeleteConfirmation,
+    ) { isDeleting, showDeleteConfirmation ->
+        DeleteState(isDeleting, showDeleteConfirmation)
+    }
+
     val uiState: StateFlow<ProductFormUiState> = combine(
         name,
         price,
         saveState,
-    ) { name, price, saveState ->
+        deleteState,
+    ) { name, price, saveState, deleteState ->
         val nameError = if (name.isBlank() && name.isNotEmpty()) R.string.product_form_error_name_required else null
         val priceDecimal = price.toBigDecimalOrNull()
         val priceError = when {
@@ -87,6 +106,8 @@ class ProductFormViewModel(
             success = saveState.success,
             generalError = saveState.generalError,
             notFound = saveState.notFound,
+            isDeleting = deleteState.isDeleting,
+            showDeleteConfirmation = deleteState.showDeleteConfirmation,
         )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), ProductFormUiState())
 
@@ -139,6 +160,44 @@ class ProductFormViewModel(
                 }
                 is DataResult.Failure -> {
                     isSaving.value = false
+                    generalError.value = result.error.messageRes()
+                }
+            }
+        }
+    }
+
+    /** Shows the confirmation dialog. Only reachable from the UI in edit mode. */
+    fun onDeleteClick() {
+        showDeleteConfirmation.value = true
+    }
+
+    /**
+     * Dismissed by Cancel or an outside tap/back press. The dialog itself
+     * disables dismiss while deleting, so this is never reached in flight.
+     */
+    fun onDeleteDismiss() {
+        showDeleteConfirmation.value = false
+    }
+
+    /** Confirms the delete, guarded against a second confirm tap, like [onSave]. */
+    fun onDeleteConfirm() {
+        if (isDeleting.value) return
+        val editMode = mode as? ProductFormMode.Edit ?: return
+
+        isDeleting.value = true
+        generalError.value = null
+
+        viewModelScope.launch {
+            when (val result = repository.deleteProduct(editMode.productId)) {
+                is DataResult.Success -> {
+                    isDeleting.value = false
+                    showDeleteConfirmation.value = false
+                    // Reuses the Save-success navigation path.
+                    success.value = true
+                }
+                is DataResult.Failure -> {
+                    isDeleting.value = false
+                    showDeleteConfirmation.value = false
                     generalError.value = result.error.messageRes()
                 }
             }
