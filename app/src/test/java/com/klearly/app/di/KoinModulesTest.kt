@@ -1,6 +1,7 @@
 package com.klearly.app.di
 
 import android.content.Context
+import androidx.lifecycle.SavedStateHandle
 import org.junit.Test
 import org.koin.core.annotation.KoinExperimentalAPI
 import org.koin.dsl.module
@@ -13,6 +14,11 @@ class KoinModulesTest {
     fun `app modules resolve every dependency`() {
         module {
             includes(appModules)
-        }.verify(extraTypes = listOf(Context::class))
+        }.verify(
+            extraTypes = listOf(
+                Context::class,
+                SavedStateHandle::class,
+            )
+        )
     }
 }
