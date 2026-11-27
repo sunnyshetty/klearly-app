@@ -6,6 +6,7 @@
     <!-- Common -->
     <string name="common_retry">Retry</string>
     <string name="common_refresh">Refresh</string>
+    <string name="common_navigate_up_cd">Navigate up</string>
 
     <!-- Errors -->
     <string name="error_network">Can\'t reach the server. Check your connection and try again.</string>
@@ -22,4 +23,9 @@
     <string name="product_list_loading_cd">Loading products</string>
     <string name="product_list_empty">No products yet</string>
     <string name="product_list_favorite_cd">Favorite %1$s</string>
+
+    <!-- Product form -->
+    <string name="product_form_title_create">New product</string>
+    <string name="product_form_title_edit">Edit product</string>
+    <string name="product_form_placeholder">The product form is coming soon.</string>
 </resources>
