@@ -42,6 +42,7 @@ class SafeApiCallTest {
             .connectTimeout(15, TimeUnit.SECONDS)
             .readTimeout(15, TimeUnit.SECONDS)
             .writeTimeout(15, TimeUnit.SECONDS)
+            .retryOnConnectionFailure(false)
             .build()
         api = Retrofit.Builder()
             .baseUrl(server.url("/"))
@@ -144,12 +145,11 @@ class SafeApiCallTest {
 
     @Test
     fun `synthetic disconnect at start maps to Network`() = runTest {
-        // Enqueued more than once in case OkHttp retries the connection.
-        repeat(3) {
-            server.enqueue(MockResponse.Builder().onRequestStart(SocketEffect.CloseSocket()).build())
-        }
+        server.enqueue(MockResponse.Builder().onRequestStart(SocketEffect.CloseSocket()).build())
 
         assertFailure(ProductError.Network, getProducts())
+        // retryOnConnectionFailure(false): the dropped request is not replayed.
+        assertEquals(1, server.requestCount)
     }
 
     // Cancellation
