@@ -33,7 +33,7 @@ class ProductFormViewModelTest {
     fun setUp() {
         Dispatchers.setMain(dispatcher)
         repository = FakeProductRepository()
-        viewModel = ProductFormViewModel(repository, SavedStateHandle())
+        viewModel = ProductFormViewModel(ProductFormMode.Create, repository, SavedStateHandle())
     }
 
     @After
@@ -147,13 +147,149 @@ class ProductFormViewModelTest {
     @Test
     fun `SavedStateHandle restores state`() = runTest {
         val savedState = SavedStateHandle(mapOf("name" to "Restored", "price" to "42"))
-        viewModel = ProductFormViewModel(repository, savedState)
+        viewModel = ProductFormViewModel(ProductFormMode.Create, repository, savedState)
 
         viewModel.uiState.test {
             val state = awaitItem()
             assertEquals("Restored", state.name)
             assertEquals("42", state.price)
             assertTrue(state.isSaveEnabled)
+        }
+    }
+
+    @Test
+    fun `edit mode pre-fills name and price from the stored product`() = runTest {
+        val product = Product("1", "Headset", BigDecimal("89.9"))
+        repository = FakeProductRepository(products = listOf(product))
+        viewModel = ProductFormViewModel(ProductFormMode.Edit("1"), repository, SavedStateHandle())
+
+        viewModel.uiState.test {
+            val state = awaitItem()
+            assertEquals("Headset", state.name)
+            assertEquals("89.90", state.price)
+            assertTrue(state.isSaveEnabled)
+            assertEquals(1, repository.getProductCalls)
+        }
+    }
+
+    @Test
+    fun `edit mode pre-fill runs once and does not overwrite a later edit`() = runTest {
+        val product = Product("1", "Headset", BigDecimal("89.90"))
+        repository = FakeProductRepository(products = listOf(product))
+        val savedState = SavedStateHandle()
+        viewModel = ProductFormViewModel(ProductFormMode.Edit("1"), repository, savedState)
+
+        viewModel.uiState.test {
+            awaitItem() // pre-filled
+
+            viewModel.onNameChange("Edited name")
+            assertEquals("Edited name", awaitItem().name)
+        }
+
+        // Simulate rotation: a new ViewModel instance against the same SavedStateHandle.
+        viewModel = ProductFormViewModel(ProductFormMode.Edit("1"), repository, savedState)
+
+        viewModel.uiState.test {
+            val state = awaitItem()
+            assertEquals("Edited name", state.name)
+            assertEquals(1, repository.getProductCalls)
+        }
+    }
+
+    @Test
+    fun `edit mode with no matching product shows not found and keeps save disabled`() = runTest {
+        repository = FakeProductRepository(products = emptyList())
+        viewModel = ProductFormViewModel(ProductFormMode.Edit("missing"), repository, SavedStateHandle())
+
+        viewModel.uiState.test {
+            val state = awaitItem()
+            assertTrue(state.notFound)
+            assertEquals("", state.name)
+            assertEquals("", state.price)
+            assertEquals(R.string.error_not_found, state.generalError)
+            assertFalse(state.isSaveEnabled)
+
+            viewModel.onNameChange("New name")
+            awaitItem()
+            viewModel.onPriceChange("12.99")
+            val edited = awaitItem()
+            assertFalse(edited.isSaveEnabled)
+        }
+    }
+
+    @Test
+    fun `not found survives process death and restoration without re-fetching`() = runTest {
+        repository = FakeProductRepository(products = emptyList())
+        val savedState = SavedStateHandle()
+        viewModel = ProductFormViewModel(ProductFormMode.Edit("missing"), repository, savedState)
+
+        viewModel.uiState.test {
+            val state = awaitItem()
+            assertTrue(state.notFound)
+            assertFalse(state.isSaveEnabled)
+        }
+
+        // Simulate the process being killed and restored: a new ViewModel
+        // instance against the same SavedStateHandle, with KEY_PREFILLED
+        // already true so getProduct is not called again.
+        viewModel = ProductFormViewModel(ProductFormMode.Edit("missing"), repository, savedState)
+
+        viewModel.uiState.test {
+            val state = awaitItem()
+            assertTrue(state.notFound)
+            assertFalse(state.isSaveEnabled)
+            assertEquals(1, repository.getProductCalls)
+        }
+    }
+
+    @Test
+    fun `onSave in edit mode calls updateProduct with the current id, name and price`() = runTest {
+        val product = Product("1", "Headset", BigDecimal("89.90"))
+        repository = FakeProductRepository(products = listOf(product))
+        repository.updateProductResult = DataResult.Success(product.copy(name = "New name", price = BigDecimal("99.99")))
+        viewModel = ProductFormViewModel(ProductFormMode.Edit("1"), repository, SavedStateHandle())
+
+        viewModel.uiState.test {
+            awaitItem() // pre-filled
+
+            viewModel.onNameChange("New name")
+            awaitItem()
+            viewModel.onPriceChange("99.99")
+            awaitItem()
+
+            viewModel.onSave()
+
+            assertTrue(awaitItem().isSaving)
+            val successState = awaitItem()
+            assertFalse(successState.isSaving)
+            assertTrue(successState.success)
+            assertEquals(1, repository.updateProductCalls)
+            assertEquals(0, repository.createProductCalls)
+            assertEquals(Triple("1", "New name", BigDecimal("99.99")), repository.lastUpdateProductCall)
+        }
+    }
+
+    @Test
+    fun `onSave in edit mode maps a read-only failure to the matching message`() = runTest {
+        val product = Product("1", "Headset", BigDecimal("89.90"))
+        repository = FakeProductRepository(products = listOf(product))
+        repository.updateProductResult = DataResult.Failure(ProductError.ReadOnly)
+        viewModel = ProductFormViewModel(ProductFormMode.Edit("1"), repository, SavedStateHandle())
+
+        viewModel.uiState.test {
+            awaitItem() // pre-filled
+
+            viewModel.onNameChange("New name")
+            awaitItem()
+
+            viewModel.onSave()
+
+            assertTrue(awaitItem().isSaving)
+            val failureState = awaitItem()
+            assertFalse(failureState.isSaving)
+            assertEquals(R.string.error_item_read_only, failureState.generalError)
+            assertTrue(failureState.isSaveEnabled)
+            assertEquals("New name", failureState.name)
         }
     }
 }

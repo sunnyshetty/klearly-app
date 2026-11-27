@@ -33,6 +33,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.klearly.app.R
 import org.koin.androidx.compose.koinViewModel
+import org.koin.core.parameter.parametersOf
 
 /**
  * The entry point for the product form. Connects to [ProductFormViewModel] and
@@ -43,7 +44,7 @@ fun ProductFormRoute(
     mode: ProductFormMode,
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
-    viewModel: ProductFormViewModel = koinViewModel(),
+    viewModel: ProductFormViewModel = koinViewModel { parametersOf(mode) },
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
 

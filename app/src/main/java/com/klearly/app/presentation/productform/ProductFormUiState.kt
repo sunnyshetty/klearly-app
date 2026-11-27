@@ -11,4 +11,5 @@ data class ProductFormUiState(
     val isSaveEnabled: Boolean = false,
     val success: Boolean = false,
     @StringRes val generalError: Int? = null,
+    val notFound: Boolean = false,
 )
