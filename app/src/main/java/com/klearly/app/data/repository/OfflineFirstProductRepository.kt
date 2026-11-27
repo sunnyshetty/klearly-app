@@ -28,7 +28,7 @@ class OfflineFirstProductRepository(
 ) : ProductRepository {
 
     override fun observeProducts(): Flow<List<Product>> =
-        dao.observeProducts().map { entities -> entities.map { it.toDomain() } }
+        dao.observeProducts().map { rows -> rows.map { it.toDomain() } }
 
     override fun observeLastUpdated(): Flow<Instant?> =
         dao.observeLastRefreshedAt().map { millis -> millis?.let(Instant::fromEpochMilliseconds) }

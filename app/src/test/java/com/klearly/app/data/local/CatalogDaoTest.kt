@@ -7,7 +7,9 @@ import app.cash.turbine.test
 import kotlinx.coroutines.test.runTest
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -47,14 +49,18 @@ class CatalogDaoTest {
         position = position,
     )
 
-    private suspend fun products(): List<ProductEntity> {
-        var result: List<ProductEntity> = emptyList()
+    private suspend fun rows(): List<ProductWithFavorite> {
+        var result: List<ProductWithFavorite> = emptyList()
         dao.observeProducts().test {
             result = awaitItem()
             cancelAndIgnoreRemainingEvents()
         }
         return result
     }
+
+    private suspend fun products(): List<ProductEntity> = rows().map { it.product }
+
+    private suspend fun favoriteIds(): List<String> = rows().filter { it.isFavorite }.map { it.product.id }
 
     @Test
     fun `empty database has no products and no timestamp`() = runTest {
@@ -153,10 +159,94 @@ class CatalogDaoTest {
     @Test
     fun `observeProducts emits the replaced catalog`() = runTest {
         dao.observeProducts().test {
-            assertEquals(emptyList<ProductEntity>(), awaitItem())
+            assertEquals(emptyList<ProductWithFavorite>(), awaitItem())
 
             dao.replaceBuiltIn(listOf(entity("1", 0), entity("2", 1)), refreshedAt = 1L)
-            assertEquals(listOf("1", "2"), awaitItem().map { it.id })
+            assertEquals(listOf("1", "2"), awaitItem().map { it.product.id })
+
+            cancelAndIgnoreRemainingEvents()
+        }
+    }
+
+    // Favorites (docs/features/favorites.md)
+
+    // AC-2, AC-3, AC-11: each call is a real toggle.
+    @Test
+    fun `toggleFavorite once marks the product and twice clears it`() = runTest {
+        dao.replaceBuiltIn(listOf(entity("1", 0), entity("2", 1)), refreshedAt = 1L)
+        assertEquals(emptyList<String>(), favoriteIds())
+
+        dao.toggleFavorite("2", favoritedAt = 10L)
+        assertTrue(dao.isFavorite("2"))
+        assertEquals(listOf("2"), favoriteIds())
+
+        dao.toggleFavorite("2", favoritedAt = 20L)
+        assertFalse(dao.isFavorite("2"))
+        assertEquals(emptyList<String>(), favoriteIds())
+        assertEquals(listOf("1", "2"), products().map { it.id })
+    }
+
+    // AC-4, AC-10: favorites first; each group keeps BUILT_IN, USER, position, id.
+    @Test
+    fun `favorites come first and each group keeps the catalog order`() = runTest {
+        dao.upsertProducts(
+            listOf(
+                entity("u2", position = 0, source = ProductSource.USER),
+                entity("u1", position = 0, source = ProductSource.USER),
+                entity("u3", position = 1, source = ProductSource.USER),
+            ),
+        )
+        dao.replaceBuiltIn(
+            listOf(entity("b1", 0), entity("b2", 1), entity("b3", 2), entity("b4", 3)),
+            refreshedAt = 1L,
+        )
+
+        dao.toggleFavorite("u2", favoritedAt = 1L)
+        dao.toggleFavorite("b3", favoritedAt = 2L)
+        dao.toggleFavorite("b1", favoritedAt = 3L)
+
+        val rows = rows()
+        assertEquals(
+            listOf("b1", "b3", "u2", "b2", "b4", "u1", "u3"),
+            rows.map { it.product.id },
+        )
+        assertEquals(listOf(true, true, true, false, false, false, false), rows.map { it.isFavorite })
+    }
+
+    // AC-6, AC-9: refreshes never touch favorites; a missing favorite comes back with its product.
+    @Test
+    fun `replaceBuiltIn keeps favorites and a returning product is a favorite again`() = runTest {
+        dao.upsertProducts(listOf(entity("u1", 0, source = ProductSource.USER)))
+        dao.replaceBuiltIn(listOf(entity("1", 0), entity("2", 1), entity("3", 2)), refreshedAt = 1L)
+        dao.toggleFavorite("2", favoritedAt = 1L)
+        dao.toggleFavorite("3", favoritedAt = 1L)
+        dao.toggleFavorite("u1", favoritedAt = 1L)
+
+        dao.replaceBuiltIn(listOf(entity("1", 0), entity("2", 1)), refreshedAt = 2L)
+
+        assertEquals(listOf("2", "u1", "1"), products().map { it.id })
+        assertEquals(listOf("2", "u1"), favoriteIds())
+        assertTrue(dao.isFavorite("3"))
+
+        dao.replaceBuiltIn(listOf(entity("1", 0), entity("2", 1), entity("3", 2)), refreshedAt = 3L)
+
+        assertEquals(listOf("2", "3", "u1", "1"), products().map { it.id })
+        assertEquals(listOf("2", "3", "u1"), favoriteIds())
+    }
+
+    // AC-2: the list updates after a toggle without a refresh.
+    @Test
+    fun `observeProducts emits again after a toggle`() = runTest {
+        dao.replaceBuiltIn(listOf(entity("1", 0), entity("2", 1)), refreshedAt = 1L)
+
+        dao.observeProducts().test {
+            assertEquals(listOf("1" to false, "2" to false), awaitItem().map { it.product.id to it.isFavorite })
+
+            dao.toggleFavorite("2", favoritedAt = 1L)
+            assertEquals(listOf("2" to true, "1" to false), awaitItem().map { it.product.id to it.isFavorite })
+
+            dao.toggleFavorite("2", favoritedAt = 2L)
+            assertEquals(listOf("1" to false, "2" to false), awaitItem().map { it.product.id to it.isFavorite })
 
             cancelAndIgnoreRemainingEvents()
         }

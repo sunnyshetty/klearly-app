@@ -2,6 +2,7 @@ package com.klearly.app.data.mapper
 
 import com.klearly.app.data.local.ProductEntity
 import com.klearly.app.data.local.ProductSource
+import com.klearly.app.data.local.ProductWithFavorite
 import com.klearly.app.data.remote.dto.ProductDto
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
@@ -199,5 +200,24 @@ class ProductMapperTest {
         assertEquals("7", product.id)
         assertEquals("Item", product.name)
         assertEquals(BigDecimal("1849.99"), product.price)
+    }
+
+    @Test
+    fun `product with favorite keeps the flag and all other fields`() {
+        val entity = ProductEntity(
+            id = "12",
+            name = "Apple iPad Air",
+            price = "419.99",
+            dataJson = null,
+            source = ProductSource.BUILT_IN,
+            position = 11,
+        )
+
+        assertEquals(
+            entity.toDomain(isFavorite = true),
+            ProductWithFavorite(product = entity, isFavorite = true).toDomain(),
+        )
+        assertEquals(entity.toDomain(), ProductWithFavorite(product = entity, isFavorite = false).toDomain())
+        assertTrue(ProductWithFavorite(product = entity, isFavorite = true).toDomain().isFavorite)
     }
 }

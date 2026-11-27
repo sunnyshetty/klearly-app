@@ -1,6 +1,8 @@
 package com.klearly.app.data.local
 
 import androidx.room.Dao
+import androidx.room.Insert
+import androidx.room.OnConflictStrategy
 import androidx.room.Query
 import androidx.room.Transaction
 import androidx.room.Upsert
@@ -9,14 +11,22 @@ import kotlinx.coroutines.flow.Flow
 @Dao
 interface CatalogDao {
 
-    /** Built-in products first, each group in API order (`position`), then by `id`. */
+    /**
+     * Favorites first, then the rest. Inside each group: built-in products in
+     * API order (`position`), then user products, then by `id`. Room observes
+     * both `products` and `favorites`, so a toggle emits again.
+     */
     @Query(
         """
-        SELECT * FROM products
-        ORDER BY CASE source WHEN 'BUILT_IN' THEN 0 ELSE 1 END, position, id
+        SELECT products.*, (favorites.product_id IS NOT NULL) AS is_favorite
+        FROM products
+        LEFT JOIN favorites ON favorites.product_id = products.id
+        ORDER BY is_favorite DESC,
+                 CASE products.source WHEN 'BUILT_IN' THEN 0 ELSE 1 END,
+                 products.position, products.id
         """,
     )
-    fun observeProducts(): Flow<List<ProductEntity>>
+    fun observeProducts(): Flow<List<ProductWithFavorite>>
 
     @Query("SELECT last_refreshed_at FROM catalog_sync WHERE id = ${CatalogSyncEntity.ID}")
     fun observeLastRefreshedAt(): Flow<Long?>
@@ -46,4 +56,27 @@ interface CatalogDao {
 
     @Upsert
     suspend fun upsertSync(sync: CatalogSyncEntity)
+
+    /**
+     * Flips the favorite mark of [productId], recording [favoritedAt] (epoch
+     * millis) when it is set. Transactions run one at a time, so two quick
+     * calls give two real toggles.
+     */
+    @Transaction
+    suspend fun toggleFavorite(productId: String, favoritedAt: Long) {
+        if (isFavorite(productId)) {
+            deleteFavorite(productId)
+        } else {
+            insertFavorite(FavoriteEntity(productId = productId, favoritedAt = favoritedAt))
+        }
+    }
+
+    @Query("SELECT EXISTS(SELECT 1 FROM favorites WHERE product_id = :productId)")
+    suspend fun isFavorite(productId: String): Boolean
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertFavorite(favorite: FavoriteEntity)
+
+    @Query("DELETE FROM favorites WHERE product_id = :productId")
+    suspend fun deleteFavorite(productId: String)
 }

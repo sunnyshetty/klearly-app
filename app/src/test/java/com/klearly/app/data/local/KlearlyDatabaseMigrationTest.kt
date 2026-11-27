@@ -105,8 +105,14 @@ class KlearlyDatabaseMigrationTest {
         dao.observeProducts().test {
             assertEquals(
                 listOf(
-                    ProductEntity("4", "Product 4", "389.99", """{"price":"389.99"}""", ProductSource.BUILT_IN, 3),
-                    ProductEntity("u1", "Product u1", null, null, ProductSource.USER, 0),
+                    ProductWithFavorite(
+                        ProductEntity("4", "Product 4", "389.99", """{"price":"389.99"}""", ProductSource.BUILT_IN, 3),
+                        isFavorite = false,
+                    ),
+                    ProductWithFavorite(
+                        ProductEntity("u1", "Product u1", null, null, ProductSource.USER, 0),
+                        isFavorite = false,
+                    ),
                 ),
                 awaitItem(),
             )
@@ -125,6 +131,28 @@ class KlearlyDatabaseMigrationTest {
                 while (cursor.moveToNext()) add(cursor.getString(cursor.getColumnIndexOrThrow("name")))
             }
             assertEquals(listOf("product_id", "favorited_at"), columns)
+        }
+    }
+
+    @Test
+    fun `toggleFavorite works on the migrated database`() = runTest {
+        createFromSchema(1).apply {
+            insertProduct(id = "4", source = "BUILT_IN", position = 3, price = "389.99")
+            insertProduct(id = "u1", source = "USER", position = 0, price = null)
+            close()
+        }
+        val dao = openCurrent().catalogDao()
+
+        dao.observeProducts().test {
+            assertEquals(listOf("4" to false, "u1" to false), awaitItem().map { it.product.id to it.isFavorite })
+
+            dao.toggleFavorite("u1", favoritedAt = REFRESHED_AT)
+            assertEquals(listOf("u1" to true, "4" to false), awaitItem().map { it.product.id to it.isFavorite })
+
+            dao.toggleFavorite("u1", favoritedAt = REFRESHED_AT)
+            assertEquals(listOf("4" to false, "u1" to false), awaitItem().map { it.product.id to it.isFavorite })
+
+            cancelAndIgnoreRemainingEvents()
         }
     }
 

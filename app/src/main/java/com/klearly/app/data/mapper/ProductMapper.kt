@@ -2,6 +2,7 @@ package com.klearly.app.data.mapper
 
 import com.klearly.app.data.local.ProductEntity
 import com.klearly.app.data.local.ProductSource
+import com.klearly.app.data.local.ProductWithFavorite
 import com.klearly.app.data.remote.dto.ProductDto
 import com.klearly.app.domain.model.Product
 import kotlinx.serialization.json.JsonElement
@@ -28,6 +29,8 @@ fun ProductEntity.toDomain(isFavorite: Boolean = false): Product = Product(
     price = price?.toBigDecimalOrNull(),
     isFavorite = isFavorite,
 )
+
+fun ProductWithFavorite.toDomain(): Product = product.toDomain(isFavorite)
 
 /**
  * The price rule: the value of `price`, or if that key is missing, of the first
