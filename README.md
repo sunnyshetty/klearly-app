@@ -5,7 +5,8 @@ product catalog from [restful-api.dev](https://api.restful-api.dev/objects).
 The catalog is stored in Room, so it shows right away on every launch and
 still works offline.
 
-Stack: Retrofit + OkHttp + kotlinx.serialization, Room (KSP), Koin, Material 3.
+Stack: Retrofit + OkHttp + kotlinx.serialization, Room (KSP), Koin,
+Navigation 3, Material 3.
 The app is a single `:app` module, layered by package
 (`domain`, `data`, `presentation`, `di`). See `CLAUDE.md` and
 `.claude/rules/` for the project rules.
@@ -144,6 +145,55 @@ favorite (filled star) or clears the mark (outlined star).
 
 For TalkBack, the star reads "Favorite <product name>" (or "Favorite Unnamed
 product") with its on or off state.
+
+## Screens
+
+The app has two screens:
+
+- **Product list:** the catalog, as described above. It is the start screen.
+- **Product form:** a placeholder for now. It shows a title, a back arrow and
+  the text "The product form is coming soon.". It has no fields and no save
+  button, and it shows neither the product's id nor its name.
+
+There are two ways to open the form from the list:
+
+- **"Add product":** the floating button at the bottom end of the list opens
+  the form in create mode ("New product"), with no product id. The button is
+  shown in every state of the list (loading, error, empty or products shown).
+  The list has extra space at the bottom, so the last row can scroll clear of
+  the button.
+- **A row tap:** tapping a product row anywhere except its star opens the form
+  in edit mode ("Edit product") with that product's id. The star still only
+  toggles the favorite. For now every row opens the edit form, including
+  built-in products, which the API treats as read-only. The edit feature will
+  decide how read-only products behave.
+
+The back arrow, the system back button and the back gesture (with predictive
+back) return to the list. On the list, back leaves the app as before. A quick
+second tap on "Add product", a row or the back arrow does nothing, so only one
+form opens and the list is never removed.
+
+**Navigation 3.** The app owns its back stack, a list of `NavKey`s
+(`presentation/navigation/NavKeys.kt`): `ProductListKey` at the root and
+`ProductFormKey(productId)` on top, where a `null` id means create.
+`KlearlyNavDisplay` keeps it with `rememberNavBackStack`, so the back stack,
+and with it the form's mode and product id, survives rotation and the process
+being killed in the background. `NavDisplay` shows the entry on top. The
+helpers that change the stack (`openProductForm`, `navigateBack`) are in
+`presentation/navigation/BackStack.kt`.
+
+**No requests.** Opening the form, rotating on it and going back make no
+network requests, so they work offline and when the daily limit is reached.
+Each back-stack entry has its own `ViewModelStore`, and the list entry stays
+on the stack while the form is open. Back on the list, the same
+`ProductListViewModel` is used: the list isn't refreshed, no loading indicator
+shows, and the scroll position, favorites and "Last updated" time are as they
+were. An error snackbar that was pending when the form opened shows when the
+user is back on the list.
+
+For TalkBack, the button reads "Add product", a row reads its name and price
+as one item followed by "double-tap to edit" (the star stays a separate item),
+and the form's back arrow reads "Navigate up".
 
 ## What the user sees on errors
 
