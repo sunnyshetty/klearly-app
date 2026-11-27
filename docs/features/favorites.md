@@ -1,6 +1,6 @@
 # Favorites
 
-- **Status:** in progress
+- **Status:** done
 - **Slug:** `favorites` (this file is `docs/features/favorites.md`)
 - **Request:** "For each item make a star button to mark it as a favorite.
   * Favorited products appear at the top of the list.
@@ -22,56 +22,56 @@ catalog changes.
 
 ## Acceptance criteria
 
-- **AC-1:** Given the product list, when it shows, then every row (including
+- [x] **AC-1:** Given the product list, when it shows, then every row (including
   a product without a name or a price) has a star button next to the price.
   The star is outlined when the product is not a favorite and filled when it
   is.
-- **AC-2:** Given a product that is not a favorite, when the user taps its
+- [x] **AC-2:** Given a product that is not a favorite, when the user taps its
   star, then the star becomes filled and the product moves into the
   favorites group at the top of the list. No network request is made, and no
   message shows.
-- **AC-3:** Given a favorite, when the user taps its filled star, then the
+- [x] **AC-3:** Given a favorite, when the user taps its filled star, then the
   star becomes outlined and the product goes back to its usual place in the
   catalog order. No network request is made.
-- **AC-4:** Given several favorites and non-favorites, when the list shows,
+- [x] **AC-4:** Given several favorites and non-favorites, when the list shows,
   then all favorites come first, then all other products. Inside each group
   the catalog order is kept: built-in products in API order (`position`),
   then user-created products, then by `id`. Decided: the favorites group
   uses the same catalog order, not "most recently favorited first".
-- **AC-5:** Given products marked as favorites, when the app is closed
+- [x] **AC-5:** Given products marked as favorites, when the app is closed
   (including the process being killed) and opened again, then the same
   products are still favorites and still at the top. Reopening makes no extra
   request; the 24-hour staleness rule from `product-catalog` still applies.
-- **AC-6:** Given products marked as favorites, when the catalog is refreshed
+- [x] **AC-6:** Given products marked as favorites, when the catalog is refreshed
   (pull to refresh, Retry, or the stale-catalog refresh on start), then the
   favorites still have a filled star and stay at the top once the refreshed
   list shows. A refresh that fails (no connection, 429, 5xx) also leaves the
   favorites unchanged.
-- **AC-7:** Given no connection, the daily request limit reached, or a
+- [x] **AC-7:** Given no connection, the daily request limit reached, or a
   built-in product the API treats as read-only (405 on writes), when the user
   taps a star, then the favorite still toggles at once, with no request and
   no error message. Favorites are local only.
-- **AC-8:** Given a device with the previous app version and a stored
+- [x] **AC-8:** Given a device with the previous app version and a stored
   catalog (database version 1), when the app is updated and opened, then the
   stored products and their "Last updated" time are still there, no product
   is a favorite, the app doesn't crash, and no extra request is made because
   of the update.
-- **AC-9:** Given a favorite that the next `GET /objects` response no longer
+- [x] **AC-9:** Given a favorite that the next `GET /objects` response no longer
   contains, when the refresh completes, then the product disappears from the
   list like any other removed product (no star, no row, no error). If a later
   response returns a product with the same `id`, it shows as a favorite again.
-- **AC-10:** Given a user-created product (`source = USER`, written by later
+- [x] **AC-10:** Given a user-created product (`source = USER`, written by later
   features), when it is marked as a favorite, then it moves into the favorites
   group, and it stays a favorite across refreshes like a built-in one.
   (Data-level only: no screen creates `USER` products yet.)
-- **AC-11:** Given the user taps the same star twice quickly, when both taps
+- [x] **AC-11:** Given the user taps the same star twice quickly, when both taps
   are handled, then the product ends up in the state it started in (two
   toggles), and the star and the list order agree with what is stored.
-- **AC-12:** Given TalkBack is on, when focus reaches a star, then it reads
+- [x] **AC-12:** Given TalkBack is on, when focus reaches a star, then it reads
   the product's name (or "Unnamed product"), that it's a favorite toggle, and
   whether it's on or off; double-tapping toggles it. The star's touch target
   is at least 48 × 48 dp.
-- **AC-13:** Given the README, when a developer reads it, then it explains
+- [x] **AC-13:** Given the README, when a developer reads it, then it explains
   that favorites are stored on the device only, that they come first in the
   list, that refreshes keep them, and that the database is now version 2 with
   a tested migration.
@@ -222,7 +222,9 @@ DataStore would be a new dependency.
     animate with `Modifier.animateItem()`, and the list does not scroll
     automatically, so the user stays where they were.
   - Previews: the content preview's sample products get one favorite, so the
-    filled and outlined stars both show. The other previews stay as they are.
+    filled and outlined stars both show. The refreshing preview shares the
+    sample data, so it shows the favorite too. The other previews are
+    unchanged.
   - `content()` and `snackbarMessage()` are unchanged: favorites don't affect
     which state the screen shows.
 
