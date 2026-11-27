@@ -101,11 +101,49 @@ Each stored product has a `source` column: `BUILT_IN` for products from
 `GET /objects`, `USER` for products the user creates (added by later
 features). A refresh deletes and replaces only the `BUILT_IN` rows, in one
 transaction together with the refresh time. `USER` rows are never touched by a
-refresh. The list shows built-in products first, in the order the API returns
-them, then user-created ones.
+refresh. Inside the favorites group and inside the rest of the list (see
+[Favorites](#favorites)), built-in products come first, in the order the API
+returns them, then user-created ones. A user-created product can be a
+favorite like any other.
 
-The database is schema version 1, exported to `app/schemas/`. There is no
-destructive migration fallback, because it would wipe user-created products.
+The database is schema version 2, exported to `app/schemas/` (`1.json` and
+`2.json`). Version 2 only adds the `favorites` table. An auto migration from
+version 1 creates that table and leaves `products` and `catalog_sync` as they
+are, so an app update keeps the stored catalog and its "Last updated" time,
+with no product marked as a favorite. The migration is tested
+(`KlearlyDatabaseMigrationTest`): the test builds a real version-1 database
+from the committed `1.json`, opens it with the current database and checks
+that the rows are kept. There is no destructive migration fallback, because it
+would wipe user-created products and favorites.
+
+## Favorites
+
+Each row in the list has a star button. Tapping it marks the product as a
+favorite (filled star) or clears the mark (outlined star).
+
+- **Stored on the device only.** Favorites are stored in their own Room table,
+  `favorites` (product id and the time it was marked). They are never sent to
+  the API.
+- **No network request.** A toggle writes only to Room, so it works offline
+  and when the daily limit is reached, and it never shows an error. It doesn't
+  count towards the 50 requests a day.
+- **Listed first.** The list shows all favorites first, then all other
+  products. Inside each group the usual catalog order is kept: built-in
+  products in API order, then user-created ones. Unstarring a product puts it
+  back in its usual place. The row moves with an animation, and the
+  list doesn't scroll by itself.
+- **Kept across refreshes and restarts.** A refresh deletes and replaces the
+  built-in rows in `products`, but never touches `favorites`. The table has no
+  foreign key to `products`: with a cascading delete, every refresh would wipe
+  the favorites, and without it the refresh's delete would fail. Since Room is
+  on disk, favorites also survive closing the app or the process being killed.
+- **A favorite comes back with its product.** If a refresh no longer returns
+  a favorite product, the product leaves the list like any other removed
+  product, but its `favorites` row stays. If a later refresh returns a product
+  with the same id, it shows as a favorite again.
+
+For TalkBack, the star reads "Favorite <product name>" (or "Favorite Unnamed
+product") with its on or off state.
 
 ## What the user sees on errors
 
