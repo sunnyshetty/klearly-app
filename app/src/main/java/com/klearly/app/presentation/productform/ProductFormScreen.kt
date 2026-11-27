@@ -54,17 +54,12 @@ fun ProductFormRoute(
         }
     }
 
-    // Editing is out of scope (docs/features/create-product.md): Edit stays
-    // an inert placeholder so Save never calls createProduct and silently
-    // duplicates the product.
-    val isCreateMode = mode is ProductFormMode.Create
-
     ProductFormScreen(
         mode = mode,
         uiState = uiState,
-        onNameChange = if (isCreateMode) viewModel::onNameChange else { _: String -> },
-        onPriceChange = if (isCreateMode) viewModel::onPriceChange else { _: String -> },
-        onSave = if (isCreateMode) viewModel::onSave else { -> },
+        onNameChange = viewModel::onNameChange,
+        onPriceChange = viewModel::onPriceChange,
+        onSave = viewModel::onSave,
         onBack = onBack,
         modifier = modifier,
     )
@@ -85,10 +80,6 @@ fun ProductFormScreen(
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    // Editing isn't implemented yet (out of scope, see
-    // docs/features/create-product.md): Edit stays an inert placeholder,
-    // with fields and Save disabled, until a future edit feature.
-    val isCreateMode = mode is ProductFormMode.Create
     val snackbarHostState = remember { SnackbarHostState() }
     val generalError = uiState.generalError
 
@@ -122,7 +113,7 @@ fun ProductFormScreen(
                     } else {
                         TextButton(
                             onClick = onSave,
-                            enabled = isCreateMode && uiState.isSaveEnabled,
+                            enabled = uiState.isSaveEnabled && !uiState.notFound,
                         ) {
                             Text(stringResource(R.string.product_form_save))
                         }
@@ -150,7 +141,7 @@ fun ProductFormScreen(
                 isError = uiState.nameError != null,
                 supportingText = uiState.nameError?.let { { Text(stringResource(it)) } },
                 singleLine = true,
-                enabled = isCreateMode && !uiState.isSaving,
+                enabled = !uiState.isSaving && !uiState.notFound,
             )
 
             Spacer(modifier = Modifier.height(16.dp))
@@ -164,7 +155,7 @@ fun ProductFormScreen(
                 supportingText = uiState.priceError?.let { { Text(stringResource(it)) } },
                 singleLine = true,
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                enabled = isCreateMode && !uiState.isSaving,
+                enabled = !uiState.isSaving && !uiState.notFound,
             )
         }
     }
@@ -196,6 +187,39 @@ private fun ProductFormErrorPreview() {
                 nameError = R.string.product_form_error_name_required,
                 price = "abc",
                 priceError = R.string.product_form_error_price_invalid,
+            ),
+            onNameChange = {},
+            onPriceChange = {},
+            onSave = {},
+            onBack = {},
+        )
+    }
+}
+
+@Preview(showBackground = true)
+@Composable
+private fun ProductFormEditPreview() {
+    MaterialTheme {
+        ProductFormScreen(
+            mode = ProductFormMode.Edit("1"),
+            uiState = ProductFormUiState(name = "Headset", price = "89.99", isSaveEnabled = true),
+            onNameChange = {},
+            onPriceChange = {},
+            onSave = {},
+            onBack = {},
+        )
+    }
+}
+
+@Preview(showBackground = true)
+@Composable
+private fun ProductFormNotFoundPreview() {
+    MaterialTheme {
+        ProductFormScreen(
+            mode = ProductFormMode.Edit("1"),
+            uiState = ProductFormUiState(
+                notFound = true,
+                generalError = R.string.error_not_found,
             ),
             onNameChange = {},
             onPriceChange = {},
