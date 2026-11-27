@@ -269,4 +269,126 @@ class ProductListViewModelTest {
         }
         assertEquals(1, repository.refreshCalls)
     }
+
+    // Favorites (docs/features/favorites.md)
+
+    private fun favorites(state: ProductListUiState) =
+        state.products.map { it.id to it.isFavorite }
+
+    // AC-2, AC-3
+    @Test
+    fun `onFavoriteClick toggles the product and the new order comes through uiState`() = runTest {
+        val repository = FakeProductRepository(products = stored, lastUpdated = storedAt)
+        val viewModel = ProductListViewModel(repository)
+
+        viewModel.uiState.test {
+            advanceUntilIdle()
+            assertEquals(listOf("4" to false, "1" to false), favorites(expectMostRecentItem()))
+
+            viewModel.onFavoriteClick("1")
+            advanceUntilIdle()
+            assertEquals(1, repository.toggleFavoriteCalls)
+            val starred = expectMostRecentItem()
+            assertEquals(listOf("1" to true, "4" to false), favorites(starred))
+            assertNull(starred.errorMessage)
+
+            viewModel.onFavoriteClick("1")
+            advanceUntilIdle()
+            assertEquals(2, repository.toggleFavoriteCalls)
+            assertEquals(listOf("4" to false, "1" to false), favorites(expectMostRecentItem()))
+        }
+    }
+
+    // AC-11
+    @Test
+    fun `two quick clicks give two toggles and end in the starting state`() = runTest {
+        val repository = FakeProductRepository(products = stored, lastUpdated = storedAt)
+        val viewModel = ProductListViewModel(repository)
+
+        viewModel.uiState.test {
+            advanceUntilIdle()
+            expectMostRecentItem()
+
+            viewModel.onFavoriteClick("4")
+            viewModel.onFavoriteClick("4")
+            advanceUntilIdle()
+
+            assertEquals(2, repository.toggleFavoriteCalls)
+            assertEquals(listOf("4" to false, "1" to false), favorites(viewModel.uiState.value))
+            cancelAndIgnoreRemainingEvents()
+        }
+    }
+
+    // AC-6, AC-7
+    @Test
+    fun `onFavoriteClick during a refresh still toggles and keeps the refresh state`() = runTest {
+        val repository = FakeProductRepository(products = stored, lastUpdated = storedAt)
+        val viewModel = ProductListViewModel(repository)
+
+        viewModel.uiState.test {
+            advanceUntilIdle()
+            expectMostRecentItem()
+
+            val gate = CompletableDeferred<DataResult<Unit>>()
+            repository.refreshGate = gate
+            viewModel.onRefresh()
+            advanceUntilIdle()
+            assertTrue(expectMostRecentItem().isRefreshing)
+
+            viewModel.onFavoriteClick("1")
+            advanceUntilIdle()
+            val during = expectMostRecentItem()
+            assertEquals(listOf("1" to true, "4" to false), favorites(during))
+            assertTrue(during.isRefreshing)
+            assertNull(during.errorMessage)
+
+            gate.complete(DataResult.Failure(ProductError.RateLimited))
+            advanceUntilIdle()
+            val failed = expectMostRecentItem()
+            assertFalse(failed.isRefreshing)
+            assertEquals(R.string.error_rate_limited, failed.errorMessage)
+            assertEquals(listOf("1" to true, "4" to false), favorites(failed))
+        }
+        assertEquals(1, repository.toggleFavoriteCalls)
+    }
+
+    // AC-7: a shown error stays until it is dismissed; a toggle neither clears nor adds one.
+    @Test
+    fun `onFavoriteClick keeps a shown error message`() = runTest {
+        val repository = FakeProductRepository(products = stored, lastUpdated = storedAt).apply {
+            refreshIfStaleResult = DataResult.Failure(ProductError.Network)
+        }
+        val viewModel = ProductListViewModel(repository)
+
+        viewModel.uiState.test {
+            advanceUntilIdle()
+            assertEquals(R.string.error_network, expectMostRecentItem().errorMessage)
+
+            viewModel.onFavoriteClick("4")
+            advanceUntilIdle()
+            val state = expectMostRecentItem()
+            assertEquals(R.string.error_network, state.errorMessage)
+            assertFalse(state.isRefreshing)
+            assertEquals(listOf("4" to true, "1" to false), favorites(state))
+        }
+    }
+
+    // AC-7: favorites are local, so a toggle starts no refresh.
+    @Test
+    fun `onFavoriteClick makes no refresh or refreshIfStale call`() = runTest {
+        val repository = FakeProductRepository(products = stored, lastUpdated = storedAt)
+        val viewModel = ProductListViewModel(repository)
+
+        viewModel.uiState.test {
+            advanceUntilIdle()
+            viewModel.onFavoriteClick("4")
+            viewModel.onFavoriteClick("1")
+            advanceUntilIdle()
+            cancelAndIgnoreRemainingEvents()
+        }
+        assertEquals(2, repository.toggleFavoriteCalls)
+        assertEquals(0, repository.refreshCalls)
+        // Only the startup check from init.
+        assertEquals(1, repository.refreshIfStaleCalls)
+    }
 }

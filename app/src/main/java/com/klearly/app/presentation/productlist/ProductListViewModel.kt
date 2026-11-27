@@ -52,6 +52,15 @@ class ProductListViewModel(
 
     fun onRetry() = launchRefresh { repository.refresh() }
 
+    /**
+     * Flips the favorite mark of [productId]. Local only, so it runs even while
+     * a refresh is in progress and never touches the refresh or error state; the
+     * new star and order arrive through `observeProducts()`.
+     */
+    fun onFavoriteClick(productId: String) {
+        viewModelScope.launch { repository.toggleFavorite(productId) }
+    }
+
     fun onErrorShown() {
         refreshState.update { it.copy(errorMessage = null) }
     }
