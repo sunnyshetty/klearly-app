@@ -293,10 +293,15 @@ part of the string. Decided: this wording, with `IconToggleButton`.
     plain `SQLiteDatabase` with `PRAGMA user_version = 1`. It inserts a
     `BUILT_IN` row, a `USER` row and a `catalog_sync` row, closes it, then
     opens the same file with `Room.databaseBuilder(…, KlearlyDatabase::class.java, name)`
-    (no destructive fallback). Checks: Room opens it without an exception
-    (Room validates the migrated schema against version 2), both products
-    and the timestamp are unchanged, every product has `is_favorite = false`,
-    and `toggleFavorite` works on the migrated database → AC-8.
+    (no destructive fallback). Checks in step 2: the version-1 file is
+    upgraded and Room opens it without an exception (Room validates the
+    migrated schema against version 2), the database is at version 2, the
+    `BUILT_IN` and `USER` products and the last-refreshed time are kept
+    unchanged, and the `favorites` table exists and is empty → AC-8 at the
+    schema level. Checks added in step 3, once `ProductWithFavorite` and
+    `CatalogDao.toggleFavorite` exist: every product has
+    `is_favorite = false` through the joined `observeProducts()` query, and
+    `toggleFavorite` works on the migrated database → completes AC-8.
   - `data/local/CatalogDaoTest` (in-memory Room), new cases:
     - `toggleFavorite` once marks the product, twice clears it → AC-2,
       AC-3, AC-11
@@ -378,14 +383,18 @@ Each step builds, passes `scripts/verify.sh` and is one commit.
    `data/local/FavoriteEntity.kt`, `data/local/KlearlyDatabase.kt`
    (version 2, `AutoMigration(1, 2)`, comment), exported
    `app/schemas/com.klearly.app.data.local.KlearlyDatabase/2.json`,
-   `KlearlyDatabaseMigrationTest`. No DAO change yet. Covers AC-8.
+   `KlearlyDatabaseMigrationTest`. No DAO change yet. Covers AC-8 at the
+   schema level.
 3. **List favorites first in the catalog query** (`feat`):
    `data/local/ProductWithFavorite.kt`, `data/local/CatalogDao.kt`
    (`observeProducts` join and order, `toggleFavorite` transaction and its
    helpers), `data/mapper/ProductMapper.kt` (`ProductWithFavorite.toDomain()`),
    `data/repository/OfflineFirstProductRepository.kt` (`observeProducts`
-   mapping only), `CatalogDaoTest` and `ProductMapperTest` cases. Covers
-   AC-4, AC-6, AC-9, AC-10, AC-11 at the DAO level.
+   mapping only), `CatalogDaoTest` and `ProductMapperTest` cases, and
+   `KlearlyDatabaseMigrationTest` (every product has `is_favorite = false`
+   through the joined query; `toggleFavorite` works on the migrated
+   database). Covers AC-4, AC-6, AC-9, AC-10, AC-11 at the DAO level, and
+   completes AC-8.
 4. **Add toggleFavorite to the product repository** (`feat`):
    `domain/repository/ProductRepository.kt` (`toggleFavorite`),
    `data/repository/OfflineFirstProductRepository.kt` (implementation),
