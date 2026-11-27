@@ -151,9 +151,7 @@ product") with its on or off state.
 The app has two screens:
 
 - **Product list:** the catalog, as described above. It is the start screen.
-- **Product form:** a placeholder for now. It shows a title, a back arrow and
-  the text "The product form is coming soon.". It has no fields and no save
-  button, and it shows neither the product's id nor its name.
+- **Product form:** creates a new product or edits an existing one.
 
 There are two ways to open the form from the list:
 
@@ -163,15 +161,66 @@ There are two ways to open the form from the list:
   The list has extra space at the bottom, so the last row can scroll clear of
   the button.
 - **A row tap:** tapping a product row anywhere except its star opens the form
-  in edit mode ("Edit product") with that product's id. The star still only
-  toggles the favorite. For now every row opens the edit form, including
-  built-in products, which the API treats as read-only. The edit feature will
-  decide how read-only products behave.
+  in edit mode ("Edit product") with that product's id, pre-filled with its
+  current name and price. The star still only toggles the favorite. Every row
+  opens the edit form, including built-in products, which the API treats as
+  read-only: opening and editing one is allowed, and the read-only error
+  (below) shows only when Save is actually tapped.
 
 The back arrow, the system back button and the back gesture (with predictive
 back) return to the list. On the list, back leaves the app as before. A quick
 second tap on "Add product", a row or the back arrow does nothing, so only one
 form opens and the list is never removed.
+
+### Create and edit
+
+The form has two fields, **Name** and **Price** (a decimal keyboard), each
+with its own validation error shown once the field has been touched:
+
+- **Name** must not be blank → "Name is required".
+- **Price** must be a positive number with at most two decimal places →
+  "Enter a valid price (e.g. 12.99)". A plain integer like `10` is valid, and
+  is shown formatted to two decimals the next time the product is opened for
+  edit.
+
+**Save** is disabled until both fields are valid, and disabled again (with
+fields and the back arrow) while the request is in flight, with a progress
+indicator in its place. On success the app returns to the list, where the
+created or updated product is visible immediately — a create is stored with
+`ProductSource.USER`, positioned ahead of other user-created products but
+still after the built-in ones; an edit keeps the product's existing id,
+position, source and favorite mark. Neither makes an extra `GET`. On failure
+(see the error table below) a snackbar shows the message, the edits stay on
+screen, and the fields re-enable.
+
+The form's state — the two fields, and whether the edited product could not
+be found — is kept in `SavedStateHandle`, so a half-filled form, or an
+in-progress edit, survives rotation and the app's process being killed in the
+background. An edited product that no longer exists in the stored catalog
+shows "This product doesn't exist anymore." with the fields left empty and
+disabled; this check is local (Room), so it costs no request either.
+
+### Delete
+
+A product can be deleted from either screen:
+
+- **The list:** swiping a row reveals a delete icon in the background. The
+  swipe always snaps back — swiping alone can never delete anything, only
+  tapping the revealed icon does. For TalkBack, deleting is also reachable
+  as a custom action on the row, with no gesture needed.
+- **The form:** in edit mode only (never while creating, and never for a
+  product that's already missing), a delete icon sits next to Save in the
+  top bar.
+
+Both entry points show the same confirmation dialog ("Delete product?"
+/ "This removes “<name>”. This can't be undone.", with **Delete**/**Cancel**
+buttons) before anything is sent. While the request is in flight the dialog
+can't be dismissed or re-confirmed. On success the product and any favorite
+mark on it are removed from Room in one transaction, calling `DELETE
+/objects/{id}` first; from the list the row just disappears, and from the
+form the app returns to the list. On failure the dialog closes and a
+snackbar shows the matching message (including the read-only message for a
+built-in product); nothing is removed.
 
 **Navigation 3.** The app owns its back stack, a list of `NavKey`s
 (`presentation/navigation/NavKeys.kt`): `ProductListKey` at the root and
@@ -218,3 +267,49 @@ rules, not from real responses: confirming the rate-limit response would take
 more than 50 requests. If the real limit response uses a different code, the
 app shows "Something went wrong" instead, without crashing. That response
 should then be recorded and the mapping fixed.
+
+## Limitations, trade-offs and what I'd do with more time
+
+**Known limitations:**
+- There is no product detail screen. The non-price fields the API returns
+  (color, capacity, generation, …) are stored as raw JSON but never shown.
+- The 429 and 405 mappings above are unconfirmed against the real API (see
+  above) — the request budget didn't allow for triggering them deliberately.
+- The reveal window on the list's swipe-to-delete is short: `SwipeToDismissBox`
+  is built for dismiss-and-remove, not reveal-and-hold, so the icon is tappable
+  only during its snap-back animation rather than staying open until the user
+  acts elsewhere. It's a real `SwipeToDismissBox` limitation, not a bug, but a
+  true "stay open" state would need a custom 3-anchor drag instead.
+- There's no automated Compose UI test harness in this project (no
+  `androidTest`/`compose-ui-test` dependency): screen-level interactions
+  (taps, swipes, previews, accessibility semantics) are covered by manual
+  checks and by JVM tests of the pure state/logic behind them, not by
+  instrumented UI tests.
+- Offline-created or offline-edited products have no retry queue: if Save
+  fails, the edit stays on screen for the user to retry by hand, but nothing
+  retries automatically or persists a pending change across the app being
+  closed.
+
+**Trade-offs made deliberately, explained where they're most relevant in this
+README:**
+- Room as the single source of truth, with the network only ever refreshing
+  it, rather than the UI reading network and cache separately (see "When the
+  catalog is fetched").
+- No destructive migration fallback, favoring data safety over being able to
+  change the schema freely (see "User-created products are kept").
+- Error handling is five fixed types mapped once in `safeApiCall`, rather than
+  surfacing raw HTTP/exception detail to the UI (see "What the user sees on
+  errors").
+
+**With more time, I would:**
+- Add a product detail screen showing the full `data` map.
+- Record the real rate-limit (and ideally read-only) responses once a test
+  account/budget allows it, and adjust the error mapping if the codes differ.
+- Add a Compose UI test setup (`androidTest` + `compose-ui-test`) for the
+  screen-level behavior that's currently only covered by JVM tests and manual
+  checks: the list's swipe gesture, the dialogs, and accessibility semantics.
+- Replace the list's swipe-to-delete with a proper reveal-and-hold gesture
+  (a 3-anchor `AnchoredDraggableState`) instead of reusing
+  `SwipeToDismissBox`'s dismiss-and-snap-back behavior.
+- Queue a failed create/edit/delete for retry instead of just leaving it for
+  the user to redo by hand, so a dropped connection doesn't lose the attempt.
