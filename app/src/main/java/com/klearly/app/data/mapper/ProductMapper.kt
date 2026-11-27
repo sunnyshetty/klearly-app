@@ -13,13 +13,16 @@ import java.math.BigDecimal
 
 private const val PRICE_KEY = "price"
 
-/** Maps an API item to a built-in row at [position] in the response. */
-fun ProductDto.toEntity(position: Int): ProductEntity = ProductEntity(
+/** Maps an API item to a row at [position]. Default source is [ProductSource.BUILT_IN]. */
+fun ProductDto.toEntity(
+    position: Int,
+    source: ProductSource = ProductSource.BUILT_IN
+): ProductEntity = ProductEntity(
     id = id,
     name = name ?: "",
     price = data?.price()?.toPlainString(),
     dataJson = data?.toString(),
-    source = ProductSource.BUILT_IN,
+    source = source,
     position = position,
 )
 

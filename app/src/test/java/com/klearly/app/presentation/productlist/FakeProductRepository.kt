@@ -6,6 +6,7 @@ import com.klearly.app.domain.repository.ProductRepository
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
+import java.math.BigDecimal
 import kotlin.time.Instant
 
 /**
@@ -30,8 +31,11 @@ class FakeProductRepository(
 
     var refreshResult: DataResult<Unit> = DataResult.Success(Unit)
     var refreshIfStaleResult: DataResult<Unit> = DataResult.Success(Unit)
+    var createProductResult: DataResult<Product> = DataResult.Failure(com.klearly.app.domain.error.ProductError.Unknown)
+    
     var refreshGate: CompletableDeferred<DataResult<Unit>>? = null
     var refreshIfStaleGate: CompletableDeferred<DataResult<Unit>>? = null
+    var createProductGate: CompletableDeferred<DataResult<Product>>? = null
 
     /** Stored data a successful `refresh()` writes, like the real repository. */
     var productsAfterRefresh: List<Product>? = null
@@ -41,6 +45,8 @@ class FakeProductRepository(
     var refreshIfStaleCalls = 0
         private set
     var toggleFavoriteCalls = 0
+        private set
+    var createProductCalls = 0
         private set
 
     override fun observeProducts(): Flow<List<Product>> = products
@@ -69,5 +75,16 @@ class FakeProductRepository(
         products.value = products.value
             .map { if (it.id == productId) it.copy(isFavorite = !it.isFavorite) else it }
             .sortedWith(compareByDescending<Product> { it.isFavorite }.thenBy { catalogOrder.indexOf(it.id) })
+    }
+
+    override suspend fun createProduct(name: String, price: BigDecimal): DataResult<Product> {
+        createProductCalls++
+        val result = createProductGate?.await() ?: createProductResult
+        if (result is DataResult.Success) {
+            val newProduct = result.value
+            products.value = products.value + newProduct
+            catalogOrder = catalogOrder + newProduct.id
+        }
+        return result
     }
 }

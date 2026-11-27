@@ -38,6 +38,14 @@ interface CatalogDao {
     suspend fun countBySource(source: ProductSource): Int
 
     /**
+     * Lowest `position` among rows of [source], or `null` when there are none.
+     * Used to place a newly created row before every existing one of the same
+     * source, without disturbing `BUILT_IN` order or favorites.
+     */
+    @Query("SELECT MIN(position) FROM products WHERE source = :source")
+    suspend fun getMinPosition(source: ProductSource): Int?
+
+    /**
      * Replaces every `BUILT_IN` row with [products] and records [refreshedAt]
      * (epoch millis), in one transaction. `USER` rows are not touched.
      */

@@ -277,6 +277,72 @@ class OfflineFirstProductRepositoryTest {
         assertNull(lastUpdated())
     }
 
+    // Create Product (docs/features/create-product.md)
+
+    @Test
+    fun `createProduct success stores a user product and returns success`() = runTest {
+        enqueueJson(
+            200,
+            """{"id":"new-id","name":"New","data":{"price":12.99},"createdAt":"2024-01-01T00:00:00.000Z"}"""
+        )
+
+        val result = repository.createProduct("New", BigDecimal("12.99"))
+
+        assertEquals(
+            DataResult.Success(Product("new-id", "New", BigDecimal("12.99"))),
+            result
+        )
+        val stored = products()
+        assertEquals(1, stored.size)
+        assertEquals("new-id", stored[0].id)
+        assertEquals("New", stored[0].name)
+        assertEquals(BigDecimal("12.99"), stored[0].price)
+        
+        // Check source in DB directly
+        val entity = dao.observeProducts().first()[0].product
+        assertEquals(ProductSource.USER, entity.source)
+    }
+
+    @Test
+    fun `createProduct rate limited returns failure and stores nothing`() = runTest {
+        enqueueJson(429, """{"error":"rate limit"}""")
+
+        val result = repository.createProduct("New", BigDecimal("12.99"))
+
+        assertEquals(DataResult.Failure(ProductError.RateLimited), result)
+        assertEquals(0, products().size)
+    }
+
+    // AC-7: a new creation lands at the top of the USER group, after favorites
+    // and built-in rows, ahead of earlier USER rows, regardless of id order.
+    @Test
+    fun `createProduct lists the new product before earlier USER products`() = runTest {
+        seedCatalog()
+        val existingUser = ProductEntity(
+            id = "a-earlier-id",
+            name = "Earlier",
+            price = "5.00",
+            dataJson = null,
+            source = ProductSource.USER,
+            position = 0,
+        )
+        dao.upsertProducts(listOf(existingUser))
+
+        enqueueJson(
+            200,
+            """{"id":"z-new-id","name":"New","data":{"price":12.99},"createdAt":"2024-01-01T00:00:00.000Z"}"""
+        )
+        val result = repository.createProduct("New", BigDecimal("12.99"))
+        assertTrue(result is DataResult.Success)
+
+        val stored = products()
+        // Built-in products (BUILT_IN, position order) come first.
+        assertEquals((1..13).map { it.toString() }, stored.take(13).map { it.id })
+        // Then USER products, newest first: "z-new-id" ties on id with "a-earlier-id"
+        // but sorts first because its position is lower.
+        assertEquals(listOf("z-new-id", "a-earlier-id"), stored.drop(13).map { it.id })
+    }
+
     // Favorites (docs/features/favorites.md)
 
     private fun builtIn(id: String, position: Int) = ProductEntity(
