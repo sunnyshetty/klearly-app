@@ -3,6 +3,7 @@ package com.klearly.app.domain.repository
 import com.klearly.app.domain.error.DataResult
 import com.klearly.app.domain.model.Product
 import kotlinx.coroutines.flow.Flow
+import java.math.BigDecimal
 import kotlin.time.Instant
 
 interface ProductRepository {
@@ -24,4 +25,7 @@ interface ProductRepository {
      * [observeProducts], with favorites listed first.
      */
     suspend fun toggleFavorite(productId: String)
+
+    /** Creates a new product and stores it locally as a user item. */
+    suspend fun createProduct(name: String, price: BigDecimal): DataResult<Product>
 }
