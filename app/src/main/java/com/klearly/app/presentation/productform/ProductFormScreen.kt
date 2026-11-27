@@ -1,64 +1,169 @@
 package com.klearly.app.presentation.productform
 
-import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
-import androidx.compose.ui.Alignment
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.klearly.app.R
+import org.koin.androidx.compose.koinViewModel
 
 /**
- * Placeholder for the product form: a title for [mode], a back arrow and a
- * "coming soon" text. No fields, no saving and no requests. The edit mode
- * shows neither the product's id nor its name.
+ * The entry point for the product form. Connects to [ProductFormViewModel] and
+ * handles the success navigation back to the catalog.
+ */
+@Composable
+fun ProductFormRoute(
+    mode: ProductFormMode,
+    onBack: () -> Unit,
+    modifier: Modifier = Modifier,
+    viewModel: ProductFormViewModel = koinViewModel(),
+) {
+    val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+
+    if (uiState.success) {
+        LaunchedEffect(Unit) {
+            onBack()
+        }
+    }
+
+    // Editing is out of scope (docs/features/create-product.md): Edit stays
+    // an inert placeholder so Save never calls createProduct and silently
+    // duplicates the product.
+    val isCreateMode = mode is ProductFormMode.Create
+
+    ProductFormScreen(
+        mode = mode,
+        uiState = uiState,
+        onNameChange = if (isCreateMode) viewModel::onNameChange else { _: String -> },
+        onPriceChange = if (isCreateMode) viewModel::onPriceChange else { _: String -> },
+        onSave = if (isCreateMode) viewModel::onSave else { -> },
+        onBack = onBack,
+        modifier = modifier,
+    )
+}
+
+/**
+ * The product form UI: fields for name and price, validation errors, and a
+ * save button in the top bar.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ProductFormScreen(
     mode: ProductFormMode,
+    uiState: ProductFormUiState,
+    onNameChange: (String) -> Unit,
+    onPriceChange: (String) -> Unit,
+    onSave: () -> Unit,
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    // Editing isn't implemented yet (out of scope, see
+    // docs/features/create-product.md): Edit stays an inert placeholder,
+    // with fields and Save disabled, until a future edit feature.
+    val isCreateMode = mode is ProductFormMode.Create
+    val snackbarHostState = remember { SnackbarHostState() }
+    val generalError = uiState.generalError
+
+    if (generalError != null) {
+        val message = stringResource(generalError)
+        LaunchedEffect(generalError) {
+            snackbarHostState.showSnackbar(message)
+        }
+    }
+
     Scaffold(
         modifier = modifier,
+        snackbarHost = { SnackbarHost(snackbarHostState) },
         topBar = {
             TopAppBar(
                 title = { Text(stringResource(mode.titleRes())) },
                 navigationIcon = {
-                    IconButton(onClick = onBack) {
+                    IconButton(onClick = onBack, enabled = !uiState.isSaving) {
                         Icon(
                             painter = painterResource(R.drawable.ic_arrow_back),
                             contentDescription = stringResource(R.string.common_navigate_up_cd),
                         )
                     }
                 },
+                actions = {
+                    if (uiState.isSaving) {
+                        CircularProgressIndicator(
+                            modifier = Modifier.padding(horizontal = 16.dp),
+                            strokeWidth = 2.dp,
+                        )
+                    } else {
+                        TextButton(
+                            onClick = onSave,
+                            enabled = isCreateMode && uiState.isSaveEnabled,
+                        ) {
+                            Text(stringResource(R.string.product_form_save))
+                        }
+                    }
+                },
             )
         },
     ) { innerPadding ->
-        Box(
+        Column(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(innerPadding)
                 .padding(24.dp),
-            contentAlignment = Alignment.Center,
         ) {
-            Text(
-                text = stringResource(R.string.product_form_placeholder),
-                style = MaterialTheme.typography.bodyLarge,
-                textAlign = TextAlign.Center,
+            if (uiState.isSaving) {
+                LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+                Spacer(modifier = Modifier.height(16.dp))
+            }
+
+            OutlinedTextField(
+                value = uiState.name,
+                onValueChange = onNameChange,
+                label = { Text(stringResource(R.string.product_form_label_name)) },
+                modifier = Modifier.fillMaxWidth(),
+                isError = uiState.nameError != null,
+                supportingText = uiState.nameError?.let { { Text(stringResource(it)) } },
+                singleLine = true,
+                enabled = isCreateMode && !uiState.isSaving,
+            )
+
+            Spacer(modifier = Modifier.height(16.dp))
+
+            OutlinedTextField(
+                value = uiState.price,
+                onValueChange = onPriceChange,
+                label = { Text(stringResource(R.string.product_form_label_price)) },
+                modifier = Modifier.fillMaxWidth(),
+                isError = uiState.priceError != null,
+                supportingText = uiState.priceError?.let { { Text(stringResource(it)) } },
+                singleLine = true,
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                enabled = isCreateMode && !uiState.isSaving,
             )
         }
     }
@@ -68,14 +173,33 @@ fun ProductFormScreen(
 @Composable
 private fun ProductFormCreatePreview() {
     MaterialTheme {
-        ProductFormScreen(mode = ProductFormMode.Create, onBack = {})
+        ProductFormScreen(
+            mode = ProductFormMode.Create,
+            uiState = ProductFormUiState(isSaveEnabled = true),
+            onNameChange = {},
+            onPriceChange = {},
+            onSave = {},
+            onBack = {},
+        )
     }
 }
 
 @Preview(showBackground = true)
 @Composable
-private fun ProductFormEditPreview() {
+private fun ProductFormErrorPreview() {
     MaterialTheme {
-        ProductFormScreen(mode = ProductFormMode.Edit(productId = "7"), onBack = {})
+        ProductFormScreen(
+            mode = ProductFormMode.Create,
+            uiState = ProductFormUiState(
+                name = "",
+                nameError = R.string.product_form_error_name_required,
+                price = "abc",
+                priceError = R.string.product_form_error_price_invalid,
+            ),
+            onNameChange = {},
+            onPriceChange = {},
+            onSave = {},
+            onBack = {},
+        )
     }
 }

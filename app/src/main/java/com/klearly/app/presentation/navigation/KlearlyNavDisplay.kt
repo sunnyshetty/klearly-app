@@ -7,7 +7,7 @@ import androidx.navigation3.runtime.entryProvider
 import androidx.navigation3.runtime.rememberNavBackStack
 import androidx.navigation3.runtime.rememberSaveableStateHolderNavEntryDecorator
 import androidx.navigation3.ui.NavDisplay
-import com.klearly.app.presentation.productform.ProductFormScreen
+import com.klearly.app.presentation.productform.ProductFormRoute
 import com.klearly.app.presentation.productlist.ProductListRoute
 
 /**
@@ -34,7 +34,7 @@ fun KlearlyNavDisplay(modifier: Modifier = Modifier) {
                 )
             }
             entry<ProductFormKey> { key ->
-                ProductFormScreen(mode = key.toMode(), onBack = { backStack.navigateBack() })
+                ProductFormRoute(mode = key.toMode(), onBack = { backStack.navigateBack() })
             }
         },
         modifier = modifier,

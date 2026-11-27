@@ -29,5 +29,9 @@
     <!-- Product form -->
     <string name="product_form_title_create">New product</string>
     <string name="product_form_title_edit">Edit product</string>
-    <string name="product_form_placeholder">The product form is coming soon.</string>
+    <string name="product_form_save">Save</string>
+    <string name="product_form_label_name">Name</string>
+    <string name="product_form_label_price">Price</string>
+    <string name="product_form_error_name_required">Name is required</string>
+    <string name="product_form_error_price_invalid">Enter a valid price (e.g. 12.99)</string>
 </resources>
