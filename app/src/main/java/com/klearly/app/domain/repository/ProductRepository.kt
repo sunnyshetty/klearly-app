@@ -28,4 +28,14 @@ interface ProductRepository {
 
     /** Creates a new product and stores it locally as a user item. */
     suspend fun createProduct(name: String, price: BigDecimal): DataResult<Product>
+
+    /**
+     * A one-shot read for pre-fill, from the stored catalog only. Never calls
+     * the network, so it has no [DataResult] (see the `observeProducts()`
+     * precedent of plain reads).
+     */
+    suspend fun getProduct(productId: String): Product?
+
+    /** Replaces [productId] with [name]/[price] and stores the result locally. */
+    suspend fun updateProduct(productId: String, name: String, price: BigDecimal): DataResult<Product>
 }

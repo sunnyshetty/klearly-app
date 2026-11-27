@@ -32,10 +32,12 @@ class FakeProductRepository(
     var refreshResult: DataResult<Unit> = DataResult.Success(Unit)
     var refreshIfStaleResult: DataResult<Unit> = DataResult.Success(Unit)
     var createProductResult: DataResult<Product> = DataResult.Failure(com.klearly.app.domain.error.ProductError.Unknown)
-    
+    var updateProductResult: DataResult<Product> = DataResult.Failure(com.klearly.app.domain.error.ProductError.Unknown)
+
     var refreshGate: CompletableDeferred<DataResult<Unit>>? = null
     var refreshIfStaleGate: CompletableDeferred<DataResult<Unit>>? = null
     var createProductGate: CompletableDeferred<DataResult<Product>>? = null
+    var updateProductGate: CompletableDeferred<DataResult<Product>>? = null
 
     /** Stored data a successful `refresh()` writes, like the real repository. */
     var productsAfterRefresh: List<Product>? = null
@@ -47,6 +49,12 @@ class FakeProductRepository(
     var toggleFavoriteCalls = 0
         private set
     var createProductCalls = 0
+        private set
+    var getProductCalls = 0
+        private set
+    var updateProductCalls = 0
+        private set
+    var lastUpdateProductCall: Triple<String, String, BigDecimal>? = null
         private set
 
     override fun observeProducts(): Flow<List<Product>> = products
@@ -84,6 +92,26 @@ class FakeProductRepository(
             val newProduct = result.value
             products.value = products.value + newProduct
             catalogOrder = catalogOrder + newProduct.id
+        }
+        return result
+    }
+
+    override suspend fun getProduct(productId: String): Product? {
+        getProductCalls++
+        return products.value.find { it.id == productId }
+    }
+
+    override suspend fun updateProduct(
+        productId: String,
+        name: String,
+        price: BigDecimal,
+    ): DataResult<Product> {
+        updateProductCalls++
+        lastUpdateProductCall = Triple(productId, name, price)
+        val result = updateProductGate?.await() ?: updateProductResult
+        if (result is DataResult.Success) {
+            val updated = result.value
+            products.value = products.value.map { if (it.id == productId) updated else it }
         }
         return result
     }

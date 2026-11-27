@@ -46,6 +46,14 @@ interface CatalogDao {
     suspend fun getMinPosition(source: ProductSource): Int?
 
     /**
+     * A one-shot read by primary key, used only by the update path to carry
+     * forward a row's existing `position` and `source` before an `@Upsert`
+     * replaces the whole row.
+     */
+    @Query("SELECT * FROM products WHERE id = :id")
+    suspend fun getProductEntity(id: String): ProductEntity?
+
+    /**
      * Replaces every `BUILT_IN` row with [products] and records [refreshedAt]
      * (epoch millis), in one transaction. `USER` rows are not touched.
      */

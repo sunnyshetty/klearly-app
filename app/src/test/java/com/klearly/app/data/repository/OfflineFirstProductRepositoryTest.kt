@@ -343,6 +343,116 @@ class OfflineFirstProductRepositoryTest {
         assertEquals(listOf("z-new-id", "a-earlier-id"), stored.drop(13).map { it.id })
     }
 
+    // Edit Product (docs/features/edit-product.md)
+
+    // AC-1, AC-7: getProduct is a plain Room read, derived from observeProducts.
+    @Test
+    fun `getProduct returns the matching product or null`() = runTest {
+        seedCatalog()
+
+        val found = repository.getProduct("4")
+        assertEquals("4", found?.id)
+        assertEquals(BigDecimal("389.99"), found?.price)
+
+        assertNull(repository.getProduct("missing-id"))
+        assertEquals(1, server.requestCount)
+    }
+
+    // AC-4: a successful update keeps the row's existing position and source,
+    // and the favorite mark (seeded on a different row) survives untouched.
+    @Test
+    fun `updateProduct success keeps position and source for both USER and BUILT_IN rows`() = runTest {
+        val userRow = ProductEntity(
+            id = "user-1",
+            name = "Old User Name",
+            price = "5.00",
+            dataJson = null,
+            source = ProductSource.USER,
+            position = 7,
+        )
+        val builtInRow = ProductEntity(
+            id = "built-1",
+            name = "Old Built Name",
+            price = "20.00",
+            dataJson = null,
+            source = ProductSource.BUILT_IN,
+            position = 3,
+        )
+        dao.upsertProducts(listOf(userRow, builtInRow))
+        repository.toggleFavorite("built-1")
+
+        enqueueJson(
+            200,
+            """{"id":"user-1","name":"New User Name","data":{"price":9.99},"createdAt":"2024-01-01T00:00:00.000Z"}""",
+        )
+        val userResult = repository.updateProduct("user-1", "New User Name", BigDecimal("9.99"))
+        assertEquals(
+            DataResult.Success(Product("user-1", "New User Name", BigDecimal("9.99"))),
+            userResult,
+        )
+
+        enqueueJson(
+            200,
+            """{"id":"built-1","name":"New Built Name","data":{"price":29.99},"createdAt":"2024-01-01T00:00:00.000Z"}""",
+        )
+        val builtInResult = repository.updateProduct("built-1", "New Built Name", BigDecimal("29.99"))
+        assertEquals(
+            DataResult.Success(Product("built-1", "New Built Name", BigDecimal("29.99"))),
+            builtInResult,
+        )
+
+        val userEntity = checkNotNull(dao.getProductEntity("user-1"))
+        assertEquals(7, userEntity.position)
+        assertEquals(ProductSource.USER, userEntity.source)
+        assertEquals("New User Name", userEntity.name)
+        assertEquals("9.99", userEntity.price)
+
+        val builtInEntity = checkNotNull(dao.getProductEntity("built-1"))
+        assertEquals(3, builtInEntity.position)
+        assertEquals(ProductSource.BUILT_IN, builtInEntity.source)
+        assertEquals("New Built Name", builtInEntity.name)
+        assertEquals("29.99", builtInEntity.price)
+
+        // Favorite mark, seeded separately on built-1, survives the update.
+        assertEquals(listOf("built-1"), favoriteIds())
+    }
+
+    // AC-5, AC-6: each failure maps to its ProductError and leaves Room unchanged.
+    @Test
+    fun `updateProduct maps synthetic failures and leaves Room unchanged`() = runTest {
+        val row = ProductEntity(
+            id = "1",
+            name = "Original",
+            price = "10.00",
+            dataJson = null,
+            source = ProductSource.USER,
+            position = 0,
+        )
+        dao.upsertProducts(listOf(row))
+
+        assertUpdateFailureKeepsRow(ProductError.NotFound) { enqueueJson(404, """{"error":"not found"}""") }
+        assertUpdateFailureKeepsRow(ProductError.ReadOnly) { enqueueJson(405, """{"error":"read only"}""") }
+        assertUpdateFailureKeepsRow(ProductError.RateLimited) { enqueueJson(429, """{"error":"rate limit"}""") }
+        assertUpdateFailureKeepsRow(ProductError.Network) {
+            client.connectionPool.evictAll()
+            server.enqueue(MockResponse.Builder().onRequestStart(SocketEffect.CloseSocket()).build())
+        }
+    }
+
+    private suspend fun assertUpdateFailureKeepsRow(
+        expected: ProductError,
+        enqueueFailure: () -> Unit,
+    ) {
+        enqueueFailure()
+
+        val result = repository.updateProduct("1", "Changed", BigDecimal("99.00"))
+
+        assertEquals(DataResult.Failure(expected), result)
+        val entity = checkNotNull(dao.getProductEntity("1"))
+        assertEquals("Original", entity.name)
+        assertEquals("10.00", entity.price)
+    }
+
     // Favorites (docs/features/favorites.md)
 
     private fun builtIn(id: String, position: Int) = ProductEntity(

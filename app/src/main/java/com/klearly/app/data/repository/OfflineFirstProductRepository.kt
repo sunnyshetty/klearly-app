@@ -11,6 +11,7 @@ import com.klearly.app.domain.error.DataResult
 import com.klearly.app.domain.model.Product
 import com.klearly.app.domain.repository.ProductRepository
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
@@ -71,6 +72,40 @@ class OfflineFirstProductRepository(
                 // lowest USER position so far, leaving BUILT_IN order and favorites alone.
                 val position = (dao.getMinPosition(ProductSource.USER) ?: 0) - 1
                 val entity = dto.toEntity(position = position, source = ProductSource.USER)
+                dao.upsertProducts(listOf(entity))
+                DataResult.Success(entity.toDomain())
+            }
+            is DataResult.Failure -> result
+        }
+    }
+
+    override suspend fun getProduct(productId: String): Product? =
+        observeProducts().map { products -> products.find { it.id == productId } }.first()
+
+    override suspend fun updateProduct(
+        productId: String,
+        name: String,
+        price: BigDecimal,
+    ): DataResult<Product> {
+        val request = CreateProductRequest(
+            name = name,
+            data = buildJsonObject {
+                put("price", JsonPrimitive(price.toPlainString()))
+            },
+        )
+        return when (val result = safeApiCall { api.updateProduct(productId, request) }) {
+            is DataResult.Success -> {
+                val dto = result.value
+                // Carries forward the row's existing position/source: an @Upsert
+                // replaces the whole row. This cannot be null in the normal flow,
+                // since the ViewModel already confirmed the product exists before
+                // enabling Save; the fallback only guards against that invariant
+                // breaking.
+                val existing = dao.getProductEntity(productId)
+                val entity = dto.toEntity(
+                    position = existing?.position ?: 0,
+                    source = existing?.source ?: ProductSource.BUILT_IN,
+                )
                 dao.upsertProducts(listOf(entity))
                 DataResult.Success(entity.toDomain())
             }
