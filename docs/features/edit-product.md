@@ -1,6 +1,6 @@
 # Edit Product
 
-- **Status:** approved
+- **Status:** done
 - **Slug:** `edit-product` (this file is `docs/features/edit-product.md`)
 - **Request:** "* feature to edit the form
   * a form pre-filled from product
@@ -16,43 +16,43 @@ handling built for create.
 
 ## Acceptance criteria
 
-- **AC-1:** Given the user taps a product row, when the edit form opens,
+- [x] **AC-1:** Given the user taps a product row, when the edit form opens,
   then the "Name" and "Price" fields are pre-filled with that product's
   stored name and price (price formatted to two decimals, for example
   `"12.99"`), both fields are enabled, and "Save" is enabled if the pre-filled
   values are already valid (non-blank name, positive price with ≤ 2
   decimals). No network request is made to open the form.
-- **AC-2:** Given the pre-filled edit form, the same validation as create
+- [x] **AC-2:** Given the pre-filled edit form, the same validation as create
   applies: an empty/whitespace name shows "Name is required"; a non-positive
   price or one with more than two decimals shows "Enter a valid price (e.g.
   12.99)"; Save is disabled while either field is invalid.
-- **AC-3:** Given a valid edited form, when the user taps "Save", then the
+- [x] **AC-3:** Given a valid edited form, when the user taps "Save", then the
   screen shows a progress indicator, both fields and Save become disabled,
   and the app calls `PUT /objects/{id}` with the current name and price.
-- **AC-4:** Given a successful save, when the API returns the updated
+- [x] **AC-4:** Given a successful save, when the API returns the updated
   product, then it is written into Room with the same `id`, keeping its
   existing favorite mark, source and catalog position, the app navigates
   back to the catalog, and the updated name/price are visible immediately
   there without a new `GET /objects` request.
-- **AC-5:** Given a network error, the daily rate limit (429), or any other
+- [x] **AC-5:** Given a network error, the daily rate limit (429), or any other
   API failure during save, then a snackbar shows the matching message
   (`error_network`, `error_rate_limited`, `error_unknown`), the progress
   indicator disappears, fields and Save are re-enabled, the user's edits are
   kept, and the catalog is unchanged.
-- **AC-6:** Given the user edits a built-in product and taps "Save", when
+- [x] **AC-6:** Given the user edits a built-in product and taps "Save", when
   the API responds 405, then a snackbar shows "This product can't be
   changed." (`error_item_read_only`), the form stays open with the user's
   edits, and the catalog is unchanged. The user can still back out normally.
-- **AC-7:** Given the edited product no longer exists in Room when the form
+- [x] **AC-7:** Given the edited product no longer exists in Room when the form
   opens (for example it was removed by a catalog refresh while the user was
   on the list), then the form shows "This product doesn't exist anymore."
   (`error_not_found`) instead of pre-filling, both fields stay empty and
   disabled, Save stays disabled, and no network request is made.
-- **AC-8:** Given a half-edited edit form, when the device is rotated (or the
+- [x] **AC-8:** Given a half-edited edit form, when the device is rotated (or the
   process is killed and restored), then the edited text, validation errors
   and the fact that the fields were already pre-filled (editing is not
   overwritten by a second pre-fill) are all preserved.
-- **AC-9:** Given the create form (`ProductFormMode.Create`), this feature
+- [x] **AC-9:** Given the create form (`ProductFormMode.Create`), this feature
   changes none of its behaviour: AC-1 through AC-9 of `create-product.md`
   still pass unchanged.
 
