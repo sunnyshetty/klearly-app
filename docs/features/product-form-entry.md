@@ -1,6 +1,6 @@
 # Product form entry points
 
-- **Status:** approved
+- **Status:** in progress
 - **Slug:** `product-form-entry` (this file is `docs/features/product-form-entry.md`)
 - **Request:** "* create two new entry points to open a Product Form (empty
   place holder screen for now)
