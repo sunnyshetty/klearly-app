@@ -63,15 +63,17 @@ fun ProductListRoute(viewModel: ProductListViewModel = koinViewModel()) {
 }
 
 /** What the screen body shows for a given state. */
-internal enum class ProductListContent { Loading, FullScreenError, List }
+internal enum class ProductListContent { Loading, FullScreenError, Empty, List }
 
 /**
  * A loader while nothing is stored and a load runs, a full-screen error with
- * Retry while nothing is stored and the last load failed, otherwise the list.
+ * Retry while nothing is stored and the last load failed, an empty state with
+ * Refresh while nothing is stored and nothing failed, otherwise the list.
  */
 internal fun ProductListUiState.content(): ProductListContent = when {
     products.isEmpty() && (isLoading || isRefreshing) -> ProductListContent.Loading
     products.isEmpty() && errorMessage != null -> ProductListContent.FullScreenError
+    products.isEmpty() -> ProductListContent.Empty
     else -> ProductListContent.List
 }
 
@@ -130,6 +132,13 @@ fun ProductListScreen(
                 onRetry = onRetry,
                 modifier = bodyModifier,
             )
+            ProductListContent.Empty -> PullToRefreshBox(
+                isRefreshing = state.isRefreshing,
+                onRefresh = onRefresh,
+                modifier = bodyModifier,
+            ) {
+                EmptyContent(onRefresh = onRefresh)
+            }
             ProductListContent.List -> PullToRefreshBox(
                 isRefreshing = state.isRefreshing,
                 onRefresh = onRefresh,
@@ -173,6 +182,35 @@ private fun FullScreenError(
         Spacer(Modifier.height(16.dp))
         Button(onClick = onRetry) {
             Text(stringResource(R.string.common_retry))
+        }
+    }
+}
+
+@Composable
+private fun EmptyContent(
+    onRefresh: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    // A scrollable container, so the pull-to-refresh gesture reaches the PullToRefreshBox.
+    LazyColumn(modifier = modifier.fillMaxSize()) {
+        item(key = "empty") {
+            Column(
+                modifier = Modifier
+                    .fillParentMaxSize()
+                    .padding(24.dp),
+                verticalArrangement = Arrangement.Center,
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                Text(
+                    text = stringResource(R.string.product_list_empty),
+                    style = MaterialTheme.typography.bodyLarge,
+                    textAlign = TextAlign.Center,
+                )
+                Spacer(Modifier.height(16.dp))
+                Button(onClick = onRefresh) {
+                    Text(stringResource(R.string.common_refresh))
+                }
+            }
         }
     }
 }
@@ -305,6 +343,19 @@ private fun ProductListRefreshingPreview() {
                 isRefreshing = true,
                 lastUpdated = Clock.System.now() - 2.hours,
             ),
+            onRefresh = {},
+            onRetry = {},
+            onErrorShown = {},
+        )
+    }
+}
+
+@Preview(showBackground = true)
+@Composable
+private fun ProductListEmptyPreview() {
+    MaterialTheme {
+        ProductListScreen(
+            state = ProductListUiState(isLoading = false),
             onRefresh = {},
             onRetry = {},
             onErrorShown = {},

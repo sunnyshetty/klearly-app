@@ -40,8 +40,41 @@ class ProductListScreenTest {
     }
 
     @Test
-    fun `empty without an error shows the list`() {
+    fun `empty without an error shows the empty state`() {
         val state = ProductListUiState(isLoading = false)
+        assertEquals(ProductListContent.Empty, state.content())
+    }
+
+    @Test
+    fun `empty state is not shown as a snackbar`() {
+        val state = ProductListUiState(isLoading = false)
+        assertNull(state.snackbarMessage())
+    }
+
+    @Test
+    fun `loading takes priority over the empty state`() {
+        assertEquals(ProductListContent.Loading, ProductListUiState(isLoading = true).content())
+        assertEquals(
+            ProductListContent.Loading,
+            ProductListUiState(isLoading = false, isRefreshing = true).content(),
+        )
+    }
+
+    @Test
+    fun `loading takes priority over the full-screen error`() {
+        val state = ProductListUiState(isLoading = false, isRefreshing = true, errorMessage = R.string.error_network)
+        assertEquals(ProductListContent.Loading, state.content())
+    }
+
+    @Test
+    fun `full-screen error takes priority over the empty state`() {
+        val state = ProductListUiState(isLoading = false, isRefreshing = false, errorMessage = R.string.error_network)
+        assertEquals(ProductListContent.FullScreenError, state.content())
+    }
+
+    @Test
+    fun `stored products never show the empty state`() {
+        val state = ProductListUiState(products = products, isLoading = false)
         assertEquals(ProductListContent.List, state.content())
     }
 
