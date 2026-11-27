@@ -55,7 +55,11 @@ import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Instant
 
 @Composable
-fun ProductListRoute(viewModel: ProductListViewModel = koinViewModel()) {
+fun ProductListRoute(
+    onAddProductClick: () -> Unit,
+    onProductClick: (String) -> Unit,
+    viewModel: ProductListViewModel = koinViewModel(),
+) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     ProductListScreen(
         state = state,
@@ -63,6 +67,8 @@ fun ProductListRoute(viewModel: ProductListViewModel = koinViewModel()) {
         onRetry = viewModel::onRetry,
         onErrorShown = viewModel::onErrorShown,
         onFavoriteClick = viewModel::onFavoriteClick,
+        onAddProductClick = onAddProductClick,
+        onProductClick = onProductClick,
     )
 }
 
@@ -107,6 +113,8 @@ fun ProductListScreen(
     onRetry: () -> Unit,
     onErrorShown: () -> Unit,
     onFavoriteClick: (String) -> Unit,
+    onAddProductClick: () -> Unit,
+    onProductClick: (String) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val snackbarHostState = remember { SnackbarHostState() }
@@ -332,6 +340,8 @@ private fun ProductListContentPreview() {
             onRetry = {},
             onErrorShown = {},
             onFavoriteClick = {},
+            onAddProductClick = {},
+            onProductClick = {},
         )
     }
 }
@@ -346,6 +356,8 @@ private fun ProductListLoadingPreview() {
             onRetry = {},
             onErrorShown = {},
             onFavoriteClick = {},
+            onAddProductClick = {},
+            onProductClick = {},
         )
     }
 }
@@ -363,6 +375,8 @@ private fun ProductListEmptyWithErrorPreview() {
             onRetry = {},
             onErrorShown = {},
             onFavoriteClick = {},
+            onAddProductClick = {},
+            onProductClick = {},
         )
     }
 }
@@ -382,6 +396,8 @@ private fun ProductListRefreshingPreview() {
             onRetry = {},
             onErrorShown = {},
             onFavoriteClick = {},
+            onAddProductClick = {},
+            onProductClick = {},
         )
     }
 }
@@ -396,6 +412,8 @@ private fun ProductListEmptyPreview() {
             onRetry = {},
             onErrorShown = {},
             onFavoriteClick = {},
+            onAddProductClick = {},
+            onProductClick = {},
         )
     }
 }
