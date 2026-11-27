@@ -17,6 +17,8 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconToggleButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
@@ -32,6 +34,7 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -59,6 +62,7 @@ fun ProductListRoute(viewModel: ProductListViewModel = koinViewModel()) {
         onRefresh = viewModel::onRefresh,
         onRetry = viewModel::onRetry,
         onErrorShown = viewModel::onErrorShown,
+        onFavoriteClick = viewModel::onFavoriteClick,
     )
 }
 
@@ -102,6 +106,7 @@ fun ProductListScreen(
     onRefresh: () -> Unit,
     onRetry: () -> Unit,
     onErrorShown: () -> Unit,
+    onFavoriteClick: (String) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val snackbarHostState = remember { SnackbarHostState() }
@@ -147,6 +152,7 @@ fun ProductListScreen(
                 ProductList(
                     products = state.products,
                     lastUpdated = state.lastUpdated,
+                    onFavoriteClick = onFavoriteClick,
                 )
             }
         }
@@ -219,8 +225,11 @@ private fun EmptyContent(
 private fun ProductList(
     products: List<Product>,
     lastUpdated: Instant?,
+    onFavoriteClick: (String) -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    // Keyed by id with animateItem(), so a starred product visibly moves. The
+    // list keeps its scroll position; it never scrolls to the moved row.
     LazyColumn(modifier = modifier.fillMaxSize()) {
         if (lastUpdated != null) {
             item(key = "last_updated") {
@@ -228,8 +237,10 @@ private fun ProductList(
             }
         }
         items(products, key = { it.id }) { product ->
-            ProductRow(product)
-            HorizontalDivider()
+            Column(Modifier.animateItem()) {
+                ProductRow(product, onFavoriteClick = onFavoriteClick)
+                HorizontalDivider()
+            }
         }
     }
 }
@@ -250,7 +261,11 @@ private fun LastUpdated(lastUpdated: Instant, modifier: Modifier = Modifier) {
 }
 
 @Composable
-private fun ProductRow(product: Product, modifier: Modifier = Modifier) {
+private fun ProductRow(
+    product: Product,
+    onFavoriteClick: (String) -> Unit,
+    modifier: Modifier = Modifier,
+) {
     val locale = LocalConfiguration.current.locales[0]
     val name = displayName(product.name, stringResource(R.string.product_list_unnamed))
     val price = product.price?.let { formatPrice(it, locale) }
@@ -276,12 +291,29 @@ private fun ProductRow(product: Product, modifier: Modifier = Modifier) {
                 MaterialTheme.colorScheme.onSurface
             },
         )
+        // IconToggleButton gives toggle semantics (on/off for TalkBack) and a 48 dp touch target.
+        IconToggleButton(
+            checked = product.isFavorite,
+            onCheckedChange = { onFavoriteClick(product.id) },
+        ) {
+            Icon(
+                painter = painterResource(
+                    if (product.isFavorite) R.drawable.ic_star else R.drawable.ic_star_border,
+                ),
+                contentDescription = stringResource(R.string.product_list_favorite_cd, name),
+                tint = if (product.isFavorite) {
+                    MaterialTheme.colorScheme.primary
+                } else {
+                    MaterialTheme.colorScheme.onSurfaceVariant
+                },
+            )
+        }
     }
 }
 
 private val previewProducts = listOf(
+    Product(id = "4", name = "Apple iPhone 11, 64GB", price = BigDecimal("389.99"), isFavorite = true),
     Product(id = "1", name = "Google Pixel 6 Pro", price = null),
-    Product(id = "4", name = "Apple iPhone 11, 64GB", price = BigDecimal("389.99")),
     Product(id = "12", name = "Apple iPad Air", price = BigDecimal("419.99")),
     Product(id = "99", name = "", price = BigDecimal("1849.99")),
 )
@@ -299,6 +331,7 @@ private fun ProductListContentPreview() {
             onRefresh = {},
             onRetry = {},
             onErrorShown = {},
+            onFavoriteClick = {},
         )
     }
 }
@@ -312,6 +345,7 @@ private fun ProductListLoadingPreview() {
             onRefresh = {},
             onRetry = {},
             onErrorShown = {},
+            onFavoriteClick = {},
         )
     }
 }
@@ -328,6 +362,7 @@ private fun ProductListEmptyWithErrorPreview() {
             onRefresh = {},
             onRetry = {},
             onErrorShown = {},
+            onFavoriteClick = {},
         )
     }
 }
@@ -346,6 +381,7 @@ private fun ProductListRefreshingPreview() {
             onRefresh = {},
             onRetry = {},
             onErrorShown = {},
+            onFavoriteClick = {},
         )
     }
 }
@@ -359,6 +395,7 @@ private fun ProductListEmptyPreview() {
             onRefresh = {},
             onRetry = {},
             onErrorShown = {},
+            onFavoriteClick = {},
         )
     }
 }
