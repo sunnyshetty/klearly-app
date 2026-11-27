@@ -113,6 +113,16 @@ class OfflineFirstProductRepository(
         }
     }
 
+    override suspend fun deleteProduct(productId: String): DataResult<Unit> =
+        when (val result = safeApiCall { api.deleteProduct(productId) }) {
+            is DataResult.Success -> {
+                dao.deleteProductAndFavorite(productId)
+                DataResult.Success(Unit)
+            }
+            // Room is left untouched, same pattern as refresh/updateProduct.
+            is DataResult.Failure -> result
+        }
+
     private suspend fun isStale(): Boolean {
         if (dao.countBySource(ProductSource.BUILT_IN) == 0) return true
         val lastRefreshedAt = dao.getLastRefreshedAt() ?: return true

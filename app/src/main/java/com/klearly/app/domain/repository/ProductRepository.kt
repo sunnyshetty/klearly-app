@@ -38,4 +38,10 @@ interface ProductRepository {
 
     /** Replaces [productId] with [name]/[price] and stores the result locally. */
     suspend fun updateProduct(productId: String, name: String, price: BigDecimal): DataResult<Product>
+
+    /**
+     * Deletes [productId] and, on success, removes its row and any favorite
+     * mark from Room in one transaction. Room is left untouched on failure.
+     */
+    suspend fun deleteProduct(productId: String): DataResult<Unit>
 }

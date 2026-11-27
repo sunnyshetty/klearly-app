@@ -2,7 +2,9 @@ package com.klearly.app.data.remote
 
 import com.klearly.app.data.remote.dto.CreateProductRequest
 import com.klearly.app.data.remote.dto.ProductDto
+import kotlinx.serialization.json.JsonObject
 import retrofit2.http.Body
+import retrofit2.http.DELETE
 import retrofit2.http.GET
 import retrofit2.http.POST
 import retrofit2.http.PUT
@@ -20,4 +22,11 @@ interface ProductApi {
     /** Replaces [id] with [request]. Reuses the same request shape as [createProduct]. */
     @PUT("objects/{id}")
     suspend fun updateProduct(@Path("id") id: String, @Body request: CreateProductRequest): ProductDto
+
+    /**
+     * Deletes [id]. The response body (a small `{"message": "..."}`) is parsed
+     * generically and discarded: only success/failure matters here.
+     */
+    @DELETE("objects/{id}")
+    suspend fun deleteProduct(@Path("id") id: String): JsonObject
 }

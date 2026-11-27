@@ -33,11 +33,13 @@ class FakeProductRepository(
     var refreshIfStaleResult: DataResult<Unit> = DataResult.Success(Unit)
     var createProductResult: DataResult<Product> = DataResult.Failure(com.klearly.app.domain.error.ProductError.Unknown)
     var updateProductResult: DataResult<Product> = DataResult.Failure(com.klearly.app.domain.error.ProductError.Unknown)
+    var deleteProductResult: DataResult<Unit> = DataResult.Success(Unit)
 
     var refreshGate: CompletableDeferred<DataResult<Unit>>? = null
     var refreshIfStaleGate: CompletableDeferred<DataResult<Unit>>? = null
     var createProductGate: CompletableDeferred<DataResult<Product>>? = null
     var updateProductGate: CompletableDeferred<DataResult<Product>>? = null
+    var deleteProductGate: CompletableDeferred<DataResult<Unit>>? = null
 
     /** Stored data a successful `refresh()` writes, like the real repository. */
     var productsAfterRefresh: List<Product>? = null
@@ -55,6 +57,10 @@ class FakeProductRepository(
     var updateProductCalls = 0
         private set
     var lastUpdateProductCall: Triple<String, String, BigDecimal>? = null
+        private set
+    var deleteProductCalls = 0
+        private set
+    var lastDeleteProductId: String? = null
         private set
 
     override fun observeProducts(): Flow<List<Product>> = products
@@ -112,6 +118,17 @@ class FakeProductRepository(
         if (result is DataResult.Success) {
             val updated = result.value
             products.value = products.value.map { if (it.id == productId) updated else it }
+        }
+        return result
+    }
+
+    override suspend fun deleteProduct(productId: String): DataResult<Unit> {
+        deleteProductCalls++
+        lastDeleteProductId = productId
+        val result = deleteProductGate?.await() ?: deleteProductResult
+        if (result is DataResult.Success) {
+            products.value = products.value.filterNot { it.id == productId }
+            catalogOrder = catalogOrder.filterNot { it == productId }
         }
         return result
     }

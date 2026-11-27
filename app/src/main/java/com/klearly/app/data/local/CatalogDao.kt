@@ -95,4 +95,18 @@ interface CatalogDao {
 
     @Query("DELETE FROM favorites WHERE product_id = :productId")
     suspend fun deleteFavorite(productId: String)
+
+    @Query("DELETE FROM products WHERE id = :id")
+    suspend fun deleteProductById(id: String)
+
+    /**
+     * Deletes [productId]'s row and, if it was a favorite, its favorites row
+     * too, in one transaction, so a deleted product never leaves an orphan
+     * favorite behind.
+     */
+    @Transaction
+    suspend fun deleteProductAndFavorite(productId: String) {
+        deleteProductById(productId)
+        deleteFavorite(productId)
+    }
 }

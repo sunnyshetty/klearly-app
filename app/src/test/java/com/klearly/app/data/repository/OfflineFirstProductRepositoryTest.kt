@@ -563,6 +563,72 @@ class OfflineFirstProductRepositoryTest {
         }
     }
 
+    // Delete Product (docs/features/delete-product.md)
+
+    // AC-4, AC-8: a successful delete removes the product row and its favorite
+    // row in one transaction; re-creating the same id afterwards is unstarred.
+    @Test
+    fun `deleteProduct success removes the product and its favorite row`() = runTest {
+        seedCatalog()
+        repository.toggleFavorite("5")
+        assertEquals(listOf("5"), favoriteIds())
+
+        enqueueJson(200, """{"message":"Object with id = 5 has been deleted."}""")
+        val result = repository.deleteProduct("5")
+
+        assertEquals(DataResult.Success(Unit), result)
+        assertEquals(emptyList<String>(), products().map { it.id }.filter { it == "5" })
+        assertEquals(emptyList<String>(), favoriteIds())
+
+        // Re-creating a product with the same id comes back unstarred: the
+        // favorites row for "5" is actually gone, not just hidden.
+        dao.upsertProducts(
+            listOf(
+                ProductEntity(
+                    id = "5",
+                    name = "Recreated",
+                    price = null,
+                    dataJson = null,
+                    source = ProductSource.BUILT_IN,
+                    position = 0,
+                ),
+            ),
+        )
+        val recreated = products().find { it.id == "5" }
+        assertFalse(checkNotNull(recreated).isFavorite)
+    }
+
+    // AC-9: each synthetic failure maps to its ProductError and leaves Room
+    // (both the product row and any favorite row) untouched.
+    @Test
+    fun `deleteProduct maps synthetic failures and leaves Room unchanged`() = runTest {
+        seedCatalog()
+        repository.toggleFavorite("5")
+
+        assertDeleteFailureKeepsRow("5", ProductError.NotFound) { enqueueJson(404, """{"error":"not found"}""") }
+        assertDeleteFailureKeepsRow("5", ProductError.ReadOnly) { enqueueJson(405, """{"error":"read only"}""") }
+        assertDeleteFailureKeepsRow("5", ProductError.RateLimited) { enqueueJson(429, """{"error":"rate limit"}""") }
+        assertDeleteFailureKeepsRow("5", ProductError.Unknown) { enqueueJson(500, """{"error":"server error"}""") }
+        assertDeleteFailureKeepsRow("5", ProductError.Network) {
+            client.connectionPool.evictAll()
+            server.enqueue(MockResponse.Builder().onRequestStart(SocketEffect.CloseSocket()).build())
+        }
+    }
+
+    private suspend fun assertDeleteFailureKeepsRow(
+        productId: String,
+        expected: ProductError,
+        enqueueFailure: () -> Unit,
+    ) {
+        enqueueFailure()
+
+        val result = repository.deleteProduct(productId)
+
+        assertEquals(DataResult.Failure(expected), result)
+        assertTrue(products().any { it.id == productId })
+        assertEquals(listOf(productId), favoriteIds())
+    }
+
     private suspend fun assertFailedRefreshKeepsCatalog(
         expected: ProductError,
         enqueueFailure: () -> Unit,
