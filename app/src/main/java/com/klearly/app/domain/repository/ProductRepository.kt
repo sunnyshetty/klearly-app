@@ -17,4 +17,11 @@ interface ProductRepository {
 
     /** Calls the API only when the stored catalog is empty or stale. */
     suspend fun refreshIfStale(): DataResult<Unit>
+
+    /**
+     * Flips the on-device favorite mark of [productId]. Local only: never
+     * calls the API, so it has no [DataResult]. The new state arrives through
+     * [observeProducts], with favorites listed first.
+     */
+    suspend fun toggleFavorite(productId: String)
 }

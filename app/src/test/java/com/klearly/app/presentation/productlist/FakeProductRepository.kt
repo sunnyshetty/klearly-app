@@ -12,6 +12,10 @@ import kotlin.time.Instant
  * In-memory [ProductRepository] for ViewModel tests. Counts calls and returns
  * the configured results. Set [refreshGate] or [refreshIfStaleGate] to keep
  * `refresh()` or `refreshIfStale()` running until the test completes it.
+ * `toggleFavorite()` flips the product in [products] and lists favorites first,
+ * each group in catalog order (the order of the constructor `products`, or of
+ * the last applied [productsAfterRefresh]), like the real repository. So an
+ * unmarked product goes back to its catalog place.
  */
 class FakeProductRepository(
     products: List<Product> = emptyList(),
@@ -20,6 +24,9 @@ class FakeProductRepository(
 
     val products = MutableStateFlow(products)
     val lastUpdated = MutableStateFlow(lastUpdated)
+
+    /** Product ids in catalog order, used to sort inside each favorites group. */
+    private var catalogOrder: List<String> = products.map { it.id }
 
     var refreshResult: DataResult<Unit> = DataResult.Success(Unit)
     var refreshIfStaleResult: DataResult<Unit> = DataResult.Success(Unit)
@@ -33,6 +40,8 @@ class FakeProductRepository(
         private set
     var refreshIfStaleCalls = 0
         private set
+    var toggleFavoriteCalls = 0
+        private set
 
     override fun observeProducts(): Flow<List<Product>> = products
 
@@ -42,7 +51,10 @@ class FakeProductRepository(
         refreshCalls++
         val result = refreshGate?.await() ?: refreshResult
         if (result is DataResult.Success) {
-            productsAfterRefresh?.let { products.value = it }
+            productsAfterRefresh?.let {
+                products.value = it
+                catalogOrder = it.map { product -> product.id }
+            }
         }
         return result
     }
@@ -50,5 +62,12 @@ class FakeProductRepository(
     override suspend fun refreshIfStale(): DataResult<Unit> {
         refreshIfStaleCalls++
         return refreshIfStaleGate?.await() ?: refreshIfStaleResult
+    }
+
+    override suspend fun toggleFavorite(productId: String) {
+        toggleFavoriteCalls++
+        products.value = products.value
+            .map { if (it.id == productId) it.copy(isFavorite = !it.isFavorite) else it }
+            .sortedWith(compareByDescending<Product> { it.isFavorite }.thenBy { catalogOrder.indexOf(it.id) })
     }
 }

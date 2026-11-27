@@ -44,6 +44,11 @@ class OfflineFirstProductRepository(
             is DataResult.Failure -> result
         }
 
+    /** Local only: no request, no `safeApiCall`. */
+    override suspend fun toggleFavorite(productId: String) {
+        dao.toggleFavorite(productId, favoritedAt = clock.now().toEpochMilliseconds())
+    }
+
     override suspend fun refreshIfStale(): DataResult<Unit> =
         if (isStale()) refresh() else DataResult.Success(Unit)
 

@@ -22,7 +22,9 @@ import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -55,6 +57,7 @@ class OfflineFirstProductRepositoryTest {
     private val clock = FixedClock(Instant.fromEpochMilliseconds(1_700_000_000_000L))
 
     private lateinit var client: OkHttpClient
+    private lateinit var api: ProductApi
     private lateinit var db: KlearlyDatabase
     private lateinit var dao: CatalogDao
     private lateinit var repository: OfflineFirstProductRepository
@@ -70,7 +73,7 @@ class OfflineFirstProductRepositoryTest {
             .writeTimeout(15, TimeUnit.SECONDS)
             .retryOnConnectionFailure(false)
             .build()
-        val api = Retrofit.Builder()
+        api = Retrofit.Builder()
             .baseUrl(server.url("/"))
             .client(client)
             .addConverterFactory(json.asConverterFactory("application/json".toMediaType()))
@@ -272,6 +275,116 @@ class OfflineFirstProductRepositoryTest {
         assertEquals(1, server.requestCount)
         assertEquals(emptyList<Product>(), products())
         assertNull(lastUpdated())
+    }
+
+    // Favorites (docs/features/favorites.md)
+
+    private fun builtIn(id: String, position: Int) = ProductEntity(
+        id = id,
+        name = "Product $id",
+        price = null,
+        dataJson = null,
+        source = ProductSource.BUILT_IN,
+        position = position,
+    )
+
+    private suspend fun favoriteIds(): List<String> = products().filter { it.isFavorite }.map { it.id }
+
+    // AC-2, AC-7: a toggle is local only, so it works without network or request budget.
+    @Test
+    fun `toggleFavorite makes no request and lists the product first`() = runTest {
+        dao.replaceBuiltIn(listOf(builtIn("1", 0), builtIn("2", 1), builtIn("3", 2)), refreshedAt = 1L)
+
+        repository.observeProducts().test {
+            assertEquals(listOf("1", "2", "3"), awaitItem().map { it.id })
+
+            repository.toggleFavorite("3")
+            val afterToggle = awaitItem()
+            assertEquals(listOf("3", "1", "2"), afterToggle.map { it.id })
+            assertEquals(listOf(true, false, false), afterToggle.map { it.isFavorite })
+
+            repository.toggleFavorite("3")
+            assertEquals(listOf("1", "2", "3"), awaitItem().map { it.id })
+
+            cancelAndIgnoreRemainingEvents()
+        }
+        assertEquals(0, server.requestCount)
+    }
+
+    @Test
+    fun `toggleFavorite records the time from the clock`() = runTest {
+        dao.replaceBuiltIn(listOf(builtIn("1", 0)), refreshedAt = 1L)
+
+        repository.toggleFavorite("1")
+
+        db.openHelper.readableDatabase.query("SELECT favorited_at FROM favorites WHERE product_id = '1'").use {
+            assertTrue(it.moveToFirst())
+            assertEquals(clock.now.toEpochMilliseconds(), it.getLong(0))
+        }
+        assertEquals(0, server.requestCount)
+    }
+
+    // AC-6: successful and failed refreshes keep favorites.
+    @Test
+    fun `favorite survives a successful refresh and failed ones`() = runTest {
+        seedCatalog()
+        repository.toggleFavorite("5")
+        assertEquals(listOf("5"), favoriteIds())
+        assertEquals("5", products().first().id)
+
+        enqueueRecordedList()
+        assertEquals(DataResult.Success(Unit), repository.refresh())
+        assertEquals(listOf("5"), favoriteIds())
+        assertEquals("5", products().first().id)
+        assertEquals(13, products().size)
+
+        enqueueJson(429, """{"error":"synthetic rate limit"}""")
+        assertEquals(DataResult.Failure(ProductError.RateLimited), repository.refresh())
+        assertEquals(listOf("5"), favoriteIds())
+
+        client.connectionPool.evictAll()
+        server.enqueue(MockResponse.Builder().onRequestStart(SocketEffect.CloseSocket()).build())
+        assertEquals(DataResult.Failure(ProductError.Network), repository.refresh())
+        assertEquals(listOf("5"), favoriteIds())
+        assertEquals("5", products().first().id)
+
+        assertEquals(4, server.requestCount)
+    }
+
+    // AC-5: favorites are kept when the app process ends and the database is opened again.
+    @Test
+    fun `favorite is kept after reopening the database file`() = runTest {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val name = "favorites-persistence-test.db"
+        context.deleteDatabase(name)
+        fun open() = Room.databaseBuilder(context, KlearlyDatabase::class.java, name)
+            .allowMainThreadQueries()
+            .build()
+
+        val first = open()
+        val firstRepository = OfflineFirstProductRepository(api, first.catalogDao(), clock)
+        first.catalogDao().replaceBuiltIn(
+            listOf(builtIn("1", 0), builtIn("2", 1)),
+            refreshedAt = clock.now.toEpochMilliseconds(),
+        )
+        firstRepository.toggleFavorite("2")
+        first.close()
+
+        val second = open()
+        try {
+            val secondRepository = OfflineFirstProductRepository(api, second.catalogDao(), clock)
+            val reopened = secondRepository.observeProducts().first()
+            assertEquals(listOf("2", "1"), reopened.map { it.id })
+            assertTrue(reopened[0].isFavorite)
+            assertFalse(reopened[1].isFavorite)
+
+            clock.advanceBy(1.hours)
+            assertEquals(DataResult.Success(Unit), secondRepository.refreshIfStale())
+            assertEquals(0, server.requestCount)
+        } finally {
+            second.close()
+            context.deleteDatabase(name)
+        }
     }
 
     private suspend fun assertFailedRefreshKeepsCatalog(
